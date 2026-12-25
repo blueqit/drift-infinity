@@ -31,3 +31,42 @@ for (const seed of [1, 42, 1337, 99991, 7, 2024, 555, 31337]) {
 { const w = new World(1); w.ensureRoad(30000); const r = w.road; const km=[0,0,0,0,0]; let hp=0, prev=false;
   for (let i=0;i<r.nReady;i++){ km[r.biome[i]]+=0.002; const t=Math.abs(r.k[i])>1/26; if(t&&!prev)hp++; prev=t; }
   console.log('km per biome', km.map(v=>v.toFixed(1)).join(' '), 'hairpins', hp); }
+// ---- v2: biome coverage, desert dirt tracks, weather states ----
+import { WeatherSystem, WEATHER_STATES } from '../js/world/weather.js';
+import { BIOMES } from '../js/world/terrain.js';
+{
+  let fails = 0;
+  const allBiomes = new Set(), allWeather = new Set();
+  for (const seed of [1, 42, 1337, 99991, 7, 2024]) {
+    const w = new World(seed); w.ensureRoad(60000); const r = w.road;
+    const seen = new Set(); let dirtKm = 0, runs = 0, prev = -1, runLen = 0, maxRun = 0;
+    for (let i = 0; i < r.nReady; i++) {
+      seen.add(r.biome[i]); allBiomes.add(r.biome[i]);
+      if (r.dirt[i] > 0.5) dirtKm += DS / 1000;
+      if (!Number.isFinite(r.dirt[i])) fails++;
+      if (r.biome[i] !== prev) { runs++; maxRun = Math.max(maxRun, runLen); runLen = 0; prev = r.biome[i]; } else runLen++;
+    }
+    // weather along the drive (car at ~25 m/s)
+    const ws = new WeatherSystem(seed); const wts = new Float64Array(BIOMES.length);
+    const states = new Set(); let nan = 0, maxWet = 0, maxSnow = 0, bolts = 0;
+    for (let t = 0; t < 2400; t += 0.5) {
+      const i = Math.min(r.nReady - 1, Math.floor((t * 25) / DS));
+      w.terrain.biomeWeights(r.x[i], r.z[i], wts);
+      ws.update(0.5, wts); states.add(ws.state); allWeather.add(ws.state);
+      if (!Number.isFinite(ws.wet + ws.snowCover + ws.fogAmt + ws.rainAmt)) nan++;
+      maxWet = Math.max(maxWet, ws.wet); maxSnow = Math.max(maxSnow, ws.snowCover); bolts += ws.events.length; ws.events.length = 0;
+    }
+    w.setWeather(ws.roadWet, ws.roadSnow);
+    if (nan || w.surfGrip.some((g) => !(g > 0.2 && g <= 1))) fails++;
+    console.log(`seed ${seed}: biomes ${[...seen].map((b) => BIOMES[b].id).join(',')} changes ${runs} longest ${(maxRun * DS / 1000).toFixed(1)} km, dirt ${dirtKm.toFixed(1)} km | weather ${[...states].join(',')} maxWet ${maxWet.toFixed(2)} maxSnow ${maxSnow.toFixed(2)} lightning ${bolts} NaN ${nan}`);
+  }
+  const okB = allBiomes.size === BIOMES.length, okW = WEATHER_STATES.every((s) => allWeather.has(s));
+  console.log(`all biomes appear: ${okB ? 'PASS' : 'FAIL'} (${[...allBiomes].length}/${BIOMES.length}); all weather appears: ${okW ? 'PASS' : 'FAIL'} (${[...allWeather].join(',')})`);
+  // forced weather
+  const f = new WeatherSystem(3); f.setForced('snow'); const wt = new Float64Array(BIOMES.length); wt[1] = 1;
+  for (let k = 0; k < 400; k++) f.update(0.5, wt);
+  const okF = f.state === 'snow' && f.snowCover > 0.5;
+  console.log(`forced snow accumulates: ${okF ? 'PASS' : 'FAIL'} (${f.snowCover.toFixed(2)})`);
+  console.log(okB && okW && okF && !fails ? 'WORLD V2 PASS' : 'WORLD V2 FAIL');
+  if (!(okB && okW && okF && !fails)) process.exitCode = 1;
+}

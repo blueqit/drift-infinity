@@ -1,7 +1,6 @@
-// Drift scoring (angle x speed, combo multiplier, linked transitions) and the
-// time-attack checkpoint logic. Emits events for UI popups.
+// Drift scoring (angle x speed, combo multiplier, linked transitions).
+// Emits events for UI popups.
 import { clamp } from '../util.js';
-import { DS } from '../world/road.js';
 
 export class DriftScore {
   constructor() { this.reset(); }
@@ -56,34 +55,4 @@ export class DriftScore {
     }
   }
   live() { return Math.round(this.current * this.mult); }
-}
-
-export const CP_SPACING = 1200; // metres
-
-export class TimeAttack {
-  constructor(startF, difficulty = 'normal') {
-    this.startS = startF * DS;
-    this.diff = difficulty === 'easy' ? 1.3 : difficulty === 'hard' ? 0.8 : 1;
-    this.time = 50 * this.diff;
-    this.elapsed = 0;
-    this.cpIndex = 1;
-    this.done = false;
-    this.maxS = this.startS;
-    this.events = [];
-  }
-  nextCpS() { return this.startS + this.cpIndex * CP_SPACING; }
-  update(dt, carF, biome) {
-    if (this.done) return;
-    const s = carF * DS;
-    this.maxS = Math.max(this.maxS, s);
-    this.time -= dt; this.elapsed += dt;
-    if (s >= this.nextCpS()) {
-      const bonus = Math.round((biome === 1 ? 38 : biome === 2 ? 30 : 34) * this.diff);
-      this.time += bonus;
-      this.events.push({ type: 'checkpoint', index: this.cpIndex, bonus });
-      this.cpIndex++;
-    }
-    if (this.time <= 0) { this.time = 0; this.done = true; this.events.push({ type: 'timeup', dist: this.distance }); }
-  }
-  get distance() { return Math.max(0, this.maxS - this.startS); }
 }

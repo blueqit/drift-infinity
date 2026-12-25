@@ -1,6 +1,7 @@
 // Headless physics tests for the vehicle model (node tests/physics.test.mjs)
 import { Vehicle, FlatWorld } from '../js/physics/vehicle.js';
 import { DEFAULT_TUNE } from '../js/physics/params.js';
+import { gripFor, SURF } from '../js/world/world.js';
 
 const DT = 1 / 240;
 const results = {};
@@ -156,6 +157,42 @@ for (const [dtn, diff] of [['AWD', 'LSD'], ['FWD', 'OPEN'], ['RWD', 'LOCKED'], [
   let t100 = null;
   run(v, 15, () => ({ throttle: 1 }), { ...OPTS, tcs: true }, (t, c) => { if (kmh(c) >= 100) { t100 = t; return false; } });
   check(`launch ${dtn}/${diff}`, t100 !== null && t100 < 9 && finite(v), `0-100 ${t100?.toFixed(2)} s`);
+}
+
+// 9. surface types: braking distance 80-0 (ABS) on dry asphalt, wet asphalt,
+// desert dirt, gravel and snow must be ordered and plausible
+{
+  const cases = [['dry asphalt', SURF.ASPHALT, 0, 0, 14, 30], ['wet asphalt', SURF.ASPHALT, 1, 0, 18, 42], ['dirt', SURF.DIRT, 0, 0, 17, 40], ['gravel', SURF.GRAVEL, 0, 0, 18, 44], ['snow', SURF.ASPHALT, 0, 1, 30, 80]];
+  const d = {};
+  for (const [name, surf, wet, snow, lo, hi] of cases) {
+    const w = new FlatWorld(1, surf);
+    const g = gripFor(wet, snow); w.surfGrip = g;
+    const v = new Vehicle(w, { ...DEFAULT_TUNE }); v.reset(0, 0, 0, 0);
+    run(v, 25, () => ({ throttle: 1 }), { ...OPTS, tcs: true }, (t, c) => kmh(c) < 81);
+    const x0 = v.pos[0], z0 = v.pos[2], v0 = kmh(v);
+    run(v, 15, () => ({ throttle: 0, brake: 1 }), { ...OPTS, abs: true, auto: false }, (t, c) => c.speed > 0.3);
+    const dist = Math.hypot(v.pos[0] - x0, v.pos[2] - z0) * (80 / v0) ** 2;
+    d[name] = dist;
+    check(`surface braking 80-0 on ${name}`, dist > lo && dist < hi && finite(v), `${dist.toFixed(1)} m (grip ${g[surf].toFixed(2)})`);
+  }
+  results.surfaceBraking = Object.fromEntries(Object.entries(d).map(([k, x]) => [k, +x.toFixed(1)]));
+  check('surface ordering dry < wet, dirt, gravel < snow', d['dry asphalt'] < d['wet asphalt'] && d['dry asphalt'] < d['dirt'] && d['dirt'] < d['snow'] && d['gravel'] < d['snow'] && d['wet asphalt'] < d['snow'], JSON.stringify(results.surfaceBraking));
+}
+
+// 10. steering direction: steer -1 (LEFT input) must yaw the car to the left
+// (+Y yaw rate in the body frame where +X is left) and move it to its left
+{
+  for (const [name, steer, sign] of [['left', -1, 1], ['right', 1, -1]]) {
+    const v = mk();
+    run(v, 6, (t, c) => ({ throttle: kmh(c) < 40 ? 1 : 0 }), { ...OPTS, tcs: true });
+    const h0 = v.heading;
+    const left0 = v.axis(0).slice(), p0 = v.pos.slice();
+    let yawSum = 0;
+    run(v, 1.0, () => ({ throttle: 0.3, steer: steer * 0.5 }), OPTS, (t, c) => { yawSum += c.angVel[1] * DT; });
+    const lateral = (v.pos[0] - p0[0]) * left0[0] + (v.pos[2] - p0[2]) * left0[2]; // + = moved to the car's left
+    let dh = v.heading - h0; if (dh > Math.PI) dh -= 2 * Math.PI; if (dh < -Math.PI) dh += 2 * Math.PI;
+    check(`steer ${name} turns ${name}`, Math.sign(yawSum) === sign && Math.sign(lateral) === sign, `yaw ${(yawSum * 57.3).toFixed(1)}°, lateral ${lateral.toFixed(2)} m (+ = left), world heading change ${(dh * 57.3).toFixed(1)}°`);
+  }
 }
 
 // performance

@@ -58,7 +58,7 @@ void main(){
 }`;
 const BLUR = `uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;
 void main(){ float s = 0.0; for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) s += texture2D(tSrc, vUv + vec2(float(x), float(y)) * uTexel).r; gl_FragColor = vec4(vec3(s / 25.0), 1.0); }`;
-const COMPOSITE = `uniform sampler2D tScene, tBloom, tAO; uniform float uBloom, uExposure, uVignette, uSpeed, uTime, uAO, uGrain, uSat;
+const COMPOSITE = `uniform sampler2D tScene, tBloom, tAO; uniform float uBloom, uExposure, uVignette, uSpeed, uTime, uAO, uGrain, uSat, uLines;
 varying vec2 vUv;
 vec3 aces(vec3 x){ // fitted ACES (Narkowicz/Hill)
   const mat3 i = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
@@ -80,6 +80,18 @@ void main(){
     c = acc / w;
   }
   if (uAO > 0.5) c *= mix(1.0, texture2D(tAO, uv).r, 0.85);
+  // speed lines streaming out of the centre (chase camera, high speed)
+  if (uLines > 0.01) {
+    vec2 dl = uv - 0.5; dl.x *= 1.6;
+    float ang = atan(dl.y, dl.x) * 19.0;
+    float id = floor(ang);
+    float hs = fract(sin(id * 91.7 + 3.1) * 43758.5);
+    float r = length(dl);
+    float mv = fract(r * 1.6 - uTime * (2.0 + hs * 2.5) * 6.0 + hs);
+    float streak = step(0.62, hs) * smoothstep(0.28, 0.6, r) * smoothstep(0.0, 0.15, mv) * smoothstep(0.55, 0.15, mv);
+    float thin = 1.0 - smoothstep(0.0, 0.12, abs(fract(ang) - 0.5));
+    c += vec3(0.9, 0.95, 1.0) * streak * thin * uLines * 0.35 * dot(c, vec3(0.3)) + streak * thin * uLines * 0.04;
+  }
   c += texture2D(tBloom, uv).rgb * uBloom;
   c *= uExposure;
   c = aces(c);
@@ -111,7 +123,7 @@ export class Post {
     this.blurMat = fsMat(BLUR, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.compMat = fsMat(COMPOSITE, {
       tScene: { value: null }, tBloom: { value: null }, tAO: { value: null }, uBloom: { value: 0.08 }, uExposure: { value: 1 },
-      uVignette: { value: 0.35 }, uSpeed: { value: 0 }, uTime: { value: 0 }, uAO: { value: 0 }, uGrain: { value: 0.012 }, uSat: { value: 1.06 },
+      uVignette: { value: 0.35 }, uSpeed: { value: 0 }, uTime: { value: 0 }, uAO: { value: 0 }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uLines: { value: 0 },
     });
     this.w = 0; this.h = 0;
     this.targets = null;
@@ -216,6 +228,7 @@ export class Post {
     c.uBloom.value = this.bloom ? p.bloom : 0;
     c.uExposure.value = p.exposure;
     c.uSpeed.value = p.speedBlur || 0;
+    c.uLines.value = p.speedLines || 0;
     c.uVignette.value = p.vignette ?? 0.35;
     c.uTime.value = (c.uTime.value + 0.017) % 100;
     this.pass(this.compMat, null);

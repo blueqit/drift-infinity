@@ -356,8 +356,8 @@ export class Vehicle {
     }
 
     // ---- tyres: slips & forces (pass 1), wheel spin (implicit) ----
-    const surfGrip = W.surfGrip || [1, 0.72, 0.6, 0.55, 0.7];
-    const surfRoll = W.surfRoll || [0.012, 0.03, 0.05, 0.07, 0.03];
+    const surfGrip = W.surfGrip || [1, 0.72, 0.6, 0.55, 0.7, 0.76];
+    const surfRoll = W.surfRoll || [0.012, 0.03, 0.05, 0.07, 0.03, 0.022];
     const fwd = [0, 0, 0], lat = [0, 0, 0], vc = [0, 0, 0], f2 = [0, 0];
     const Ieff = [0, 0, 0, 0], omegaNew = [0, 0, 0, 0];
     const vxs = [0, 0, 0, 0], vys = [0, 0, 0, 0], fw = [], lw = [];
@@ -758,6 +758,7 @@ Vehicle.BODY_POINTS = [
 
 // Flat test world (for unit tests)
 export class FlatWorld {
-  constructor(mu = 1) { this.surfGrip = [mu, 0.7, 0.6, 0.55, 0.7]; this.surfRoll = [0.012, 0.03, 0.05, 0.07, 0.03]; }
-  ground(x, z, hint, o) { o.h = 0; o.nx = 0; o.ny = 1; o.nz = 0; o.surf = 0; o.f = 0; o.lateral = 0; o.onRoad = true; return o; }
+  // mu scales asphalt grip; surf picks the surface type under every wheel
+  constructor(mu = 1, surf = 0) { this.surf = surf; this.surfGrip = [mu, 0.72, 0.6, 0.55, 0.7, 0.76]; this.surfRoll = [0.012, 0.03, 0.05, 0.07, 0.03, 0.022]; }
+  ground(x, z, hint, o) { o.h = 0; o.nx = 0; o.ny = 1; o.nz = 0; o.surf = this.surf; o.f = 0; o.lateral = 0; o.onRoad = true; return o; }
 }

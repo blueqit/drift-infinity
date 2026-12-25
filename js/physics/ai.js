@@ -50,6 +50,12 @@ export class AutoPilot {
       vt = Math.min(vt, Math.sqrt(allowed * allowed + 2 * 6.5 * Math.max(0, d - 8)));
     }
     vt = Math.min(vt, this.maxSpeed);
+    // drift mode: arrive at a tight bend at a speed where a handbrake entry works
+    if (this.drift && this.phase === 'grip') {
+      let kMax = 0;
+      for (let d = 10; d < 25 + (v * v) / 16; d += 6) kMax = Math.max(kMax, Math.abs(road.frameAt(f + d / DS, this.fr).k));
+      if (kMax > 1 / 130) vt = Math.min(vt, 22);
+    }
     const e = vt - v;
     let throttle = clamp(e * 0.35 + 0.25, 0, 1);
     let brake = clamp(-e * 0.18, 0, 1);
@@ -66,7 +72,7 @@ export class AutoPilot {
       const kA = this.curvAhead(f, 6, 30);
       const dir = Math.sign(kA); // + = right-hand bend
       if (this.phase === 'grip') {
-        if (Math.abs(kA) > 1 / 75 && v > 11 && v < 27 && this.cool <= 0 && Math.abs(beta) < 0.1) { this.phase = 'entry'; this.timer = 0; this.dir = dir; }
+        if (Math.abs(kA) > 1 / 130 && v > 11 && v < 27 && this.cool <= 0 && Math.abs(beta) < 0.1) { this.phase = 'entry'; this.timer = 0; this.dir = dir; }
       }
       if (this.phase === 'entry') {
         this.timer += dt;
@@ -83,7 +89,7 @@ export class AutoPilot {
         throttle = clamp(0.72 + (target - beta) * this.dir * 2.6, 0.3, 1);
         brake = 0;
         const kNow = this.curvAhead(f, 0, 16);
-        if (Math.abs(beta) > 0.95 || this.timer > 4.5 || Math.abs(kNow) < 1 / 160 || Math.sign(kNow) !== this.dir || v < 7) { this.phase = 'exit'; this.timer = 0; }
+        if (Math.abs(beta) > 0.95 || this.timer > 4.5 || (!this.forceHold && (Math.abs(kNow) < 1 / 160 || Math.sign(kNow) !== this.dir)) || v < 7) { this.phase = 'exit'; this.timer = 0; }
       } else if (this.phase === 'exit') {
         this.timer += dt;
         steer = clamp(-beta * 1.3 / car.p.steerLock + steer * 0.4, -1, 1);

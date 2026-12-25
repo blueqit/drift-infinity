@@ -7,7 +7,7 @@ export class Input {
     this.keys = new Set();
     this.edges = new Set();
     this.kb = { throttle: 0, brake: 0, steer: 0 };
-    this.touch = { active: false, steer: 0, throttle: 0, brake: 0, handbrake: 0, tilt: 0 };
+    this.touch = { active: false, steer: 0, throttle: 0, brake: 0, handbrake: 0, tilt: 0, horn: 0 };
     this.touchEdges = new Set();
     this.padIndex = -1;
     this.padPrev = [];
@@ -20,6 +20,7 @@ export class Input {
       if (!this.keys.has(e.code)) this.edges.add(e.code);
       this.keys.add(e.code);
       this.lastDevice = 'keyboard';
+      this.touch.used = false;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => { this.keys.delete(e.code); });
@@ -64,7 +65,7 @@ export class Input {
   // Returns the merged control state for this frame.
   poll(dt, speed) {
     const c = this.settings.controls;
-    const out = { throttle: 0, brake: 0, steer: 0, handbrake: 0, clutch: 0, shiftUp: false, shiftDown: false, camera: false, reset: false, pause: false, lookBack: false, lights: false, analogSteer: false };
+    const out = { throttle: 0, brake: 0, steer: 0, handbrake: 0, clutch: 0, shiftUp: false, shiftDown: false, camera: false, reset: false, pause: false, lookBack: false, lights: false, indLeft: false, indRight: false, hazard: false, wipers: false, horn: false, photo: false, map: false, analogSteer: false };
     if (!this.enabled) { this.edges.clear(); this.touchEdges.clear(); return out; }
     // ---- keyboard (digital -> smoothed analog) ----
     const kbT = this.down('throttle') ? 1 : 0, kbB = this.down('brake') ? 1 : 0;
@@ -80,6 +81,8 @@ export class Input {
     out.lookBack = this.down('lookBack');
     out.shiftUp = this.pressed('shiftUp'); out.shiftDown = this.pressed('shiftDown');
     out.camera = this.pressed('camera'); out.reset = this.pressed('reset'); out.pause = this.pressed('pause'); out.lights = this.pressed('lights');
+    for (const k of ['indLeft', 'indRight', 'hazard', 'wipers', 'photo', 'map']) out[k] = this.pressed(k);
+    out.horn = this.down('horn');
 
     // ---- gamepad ----
     const gp = this.pad();
@@ -107,6 +110,11 @@ export class Input {
       out.reset = out.reset || pressed(2);
       out.pause = out.pause || pressed(9);
       out.lookBack = out.lookBack || b(10) > 0.5;
+      out.horn = out.horn || b(11) > 0.5;
+      out.lights = out.lights || pressed(12);
+      out.indLeft = out.indLeft || pressed(14);
+      out.indRight = out.indRight || pressed(15);
+      out.wipers = out.wipers || pressed(13);
       this.padPrev = gp.buttons.map((x) => x.pressed);
       if (c.vibration && gp.vibrationActuator && this.rumble > 0.05) {
         try { gp.vibrationActuator.playEffect('dual-rumble', { duration: 60, strongMagnitude: Math.min(1, this.rumble), weakMagnitude: Math.min(1, this.rumble * 0.6) }); } catch (e) { /* ignore */ }
@@ -130,6 +138,7 @@ export class Input {
         out.handbrake = Math.max(out.handbrake, T.handbrake);
       }
       for (const e of this.touchEdges) out[e] = true;
+      if (T.horn) out.horn = true;
     }
     this.edges.clear();
     this.touchEdges.clear();

@@ -20,7 +20,7 @@ export const DEFAULT_TUNE = {
   steerLock: 42, // degrees
   finalDrive: 3.9,
   gear1: 3.36, gear2: 2.21, gear3: 1.6, gear4: 1.24, gear5: 1.02, gear6: 0.84,
-  paint: '#c1121f',
+  paint: '#1846d6',
 };
 
 export const TUNE_RANGES = {

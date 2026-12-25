@@ -6,7 +6,7 @@ import { BIOMES } from '../world/terrain.js';
 import { EDGE, VERGE, HALF_W } from '../world/road.js';
 import { Road } from '../world/road.js';
 import { hash2i, rng, clamp, lerp, smoothstep } from '../util.js';
-import { makeTreeGeometries, makeRockGeometry } from './props.js';
+import { makeTreeGeometries, makeRockGeometry, makeUnderstorey, SPECIES } from './props.js';
 
 export const TILE = 160;
 const CARVE = EDGE + VERGE;
@@ -24,45 +24,79 @@ export class TerrainManager {
     this.shadows = true;
     this.mats = mats;
     this.treeGeos = makeTreeGeometries();
+    this.under = makeUnderstorey();
     this.rockGeo = makeRockGeometry();
+    this.treeHQ = 280; this.understorey = true;
     this.indexCache = new Map();
     this.material = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }), {
-      worldVarying: true,
-      vertexPars: 'attribute vec3 aRock; attribute vec3 aMisc; varying vec3 vRock; varying vec3 vMisc;',
-      vertexMain: 'vRock = aRock; vMisc = aMisc;',
-      fragPars: 'varying vec3 vRock; varying vec3 vMisc;\n' + BUMP_GLSL,
+      worldVarying: true, tex: true,
+      vertexPars: 'attribute vec3 aRock; attribute vec3 aMisc; attribute vec3 aMisc2; varying vec3 vRock; varying vec3 vMisc; varying vec3 vMisc2;',
+      vertexMain: 'vRock = aRock; vMisc = aMisc; vMisc2 = aMisc2;',
+      fragPars: 'varying vec3 vRock; varying vec3 vMisc; varying vec3 vMisc2;\n' + BUMP_GLSL,
       colorFrag: /* glsl */ `
         vec2 wp = vWPos.xz;
+        vec3 wn = normalize(vWNormal);
+        float slope = 1.0 - clamp(wn.y, 0.0, 1.0);
         float n1 = fbm3(wp * 0.045);
         float n2 = vnoise(wp * 0.6);
-        float tfw = fwidth(wp.x);
-        float n3 = mix(0.5, vnoise(wp * 3.1), 1.0 - smoothstep(0.05, 0.25, tfw));
-        float slope = 1.0 - clamp(vWNormal.y, 0.0, 1.0);
-        vec3 grass = vColor.rgb * (0.72 + 0.55 * n1) * (0.9 + 0.2 * n2) * (0.93 + 0.14 * n3);
-        // dry / lush patches
-        grass = mix(grass, grass * vec3(1.35, 1.15, 0.7), smoothstep(0.55, 0.8, fbm3(wp * 0.012 + 7.0)) * 0.6);
-        float rockW = smoothstep(0.30, 0.46, slope + (n1 - 0.5) * 0.18);
-        vec3 rock = vRock * (0.62 + 0.7 * fbm3(wp * 0.25 + vWPos.y * 0.15)) * (0.9 + 0.2 * n3);
-        vec3 col = mix(grass, rock, rockW);
-        // sand: desert/coast weight and beaches near the sea
-        float beach = (1.0 - smoothstep(0.8, 3.2, vWPos.y + n2 * 0.8)) ;
-        vec3 sand = vec3(0.76, 0.66, 0.48) * (0.85 + 0.25 * n2);
-        col = mix(col, sand, clamp(beach, 0.0, 1.0) * (1.0 - rockW * 0.7));
-        col = mix(col, col * vec3(0.55, 0.5, 0.45), smoothstep(0.4, -0.6, vWPos.y)); // wet below sea level
-        // snow (mountains)
-        float snow = vMisc.x * smoothstep(92.0, 125.0, vWPos.y + (n1 - 0.5) * 40.0) * (1.0 - smoothstep(0.45, 0.7, slope));
-        col = mix(col, vec3(0.88, 0.9, 0.95), snow);
-        // dirt / gravel close to the road
-        col = mix(col, vec3(0.33, 0.29, 0.24) * (0.8 + 0.4 * n3), vMisc.z * (0.6 + 0.4 * n2));
-        diffuseColor.rgb = col;
-        float tSnow = snow;
+        float fwT = fwidth(wp.x);
+        // ---- layers ----
+        vec4 gr = texAR(tGrass, wp, 0.3, 0.071, 0.013);
+        gr.rgb *= vColor.rgb / vec3(0.19, 0.29, 0.075);
+        gr.rgb = mix(gr.rgb, gr.rgb * vec3(1.25, 1.1, 0.72), smoothstep(0.6, 0.85, fbm3(wp * 0.012 + 7.0)) * 0.3); // dry patches
+        vec4 ff = texAR(tForest, wp, 0.32, 0.09, 0.02);
+        float forestK = vMisc2.x * smoothstep(0.35, 0.7, n1 + 0.1) * 0.75;
+        ff.rgb *= vec3(0.75, 0.82, 0.7);
+        vec4 sa = texAR(tSand, wp, 0.18, 0.05, 0.01);
+        sa.rgb *= (vColor.rgb / vec3(0.72, 0.6, 0.42) * 0.55 + 0.45) * vec3(0.9, 0.76, 0.6); // warm, lower albedo: bright sand otherwise clips to white
+        float desertK = smoothstep(0.35, 0.7, vMisc.y);
+        vec4 base = mix(gr, ff, forestK);
+        base = mix(base, sa, desertK);
+        vec4 rk = triplanar(tRock, vWPos, wn, 0.11);
+        rk.rgb *= vRock / vec3(0.43, 0.42, 0.4);
+        float rockW = smoothstep(0.28, 0.44, slope + (n1 - 0.5) * 0.18 + (1.0 - desertK) * 0.02);
+        vec4 col = mix(base, rk, rockW);
+        // beaches + lake shore
+        float yl = vWPos.y - uWaterLevel;
+        float beach = (1.0 - smoothstep(0.5, 2.6, yl + n2 * 0.8)) * clamp(vMisc2.y * 1.6 + desertK, 0.0, 1.0);
+        vec4 sand2 = texAR(tSand, wp, 0.25, 0.06, 0.02);
+        col = mix(col, sand2, beach * (1.0 - rockW * 0.6));
+        // gravel close to the road
+        vec4 gv = texAR(tGravel, wp, 0.55, 0.2, 0.05);
+        col = mix(col, gv * vec4(0.9, 0.88, 0.85, 1.0), vMisc.z * (0.55 + 0.45 * n2));
+        // underwater: darker, green-blue with depth
+        float under = smoothstep(0.05, -2.5, yl);
+        col.rgb = mix(col.rgb, col.rgb * vec3(0.35, 0.48, 0.45), under);
+        col.rgb *= mix(1.0, 0.62, smoothstep(0.35, -0.05, yl) * (1.0 - under)); // wet band at the waterline
+        // meadow flowers (close range only)
+        if (fwT < 0.08) {
+          vec2 fc = floor(wp * 3.0);
+          float fh = dhash12(fc);
+          float fl = step(0.985 - 0.03 * vMisc2.z, fh) * smoothstep(0.32, 0.12, length(fract(wp * 3.0) - 0.5)) * (1.0 - rockW) * (1.0 - desertK) * (1.0 - forestK * 0.7);
+          vec3 fcol = fh > 0.997 ? vec3(0.9, 0.85, 0.2) : fh > 0.993 ? vec3(0.85, 0.15, 0.12) : fh > 0.99 ? vec3(0.55, 0.35, 0.85) : vec3(0.92);
+          col.rgb = mix(col.rgb, fcol, fl * vMisc2.z * (1.0 - smoothstep(0.03, 0.08, fwT)));
+        }
+        // snow: mountain caps + accumulated weather snow on flat ground
+        vec4 sn = texAR(tSnow, wp, 0.2, 0.06, 0.02);
+        float cap = vMisc.x * smoothstep(95.0, 140.0, vWPos.y + (n1 - 0.5) * 50.0) * (1.0 - smoothstep(0.3, 0.55, slope + (fbm3(wp * 0.02 + 3.0) - 0.5) * 0.35)); // rock shows through on steeper, streaky ground
+        float weatherSnow = uSnowCover * smoothstep(0.55, 0.25, slope + (n2 - 0.5) * 0.25) * (1.0 - under);
+        float tSnow = clamp(max(cap, weatherSnow * (0.75 + 0.25 * n1)), 0.0, 1.0);
+        sn.rgb *= 0.86 + 0.14 * n1; // large-scale shading so snowfields are not flat white
+        col = mix(col, sn, tSnow);
+        // rain-darkened ground
+        col.rgb *= 1.0 - uWet * 0.28 * (1.0 - tSnow) * (1.0 - desertK * 0.5);
+        // shore foam
+        float foamLine = 1.0 - smoothstep(0.0, 0.18, abs(yl - 0.06 - 0.06 * sin(uTime * 1.3 + wp.x * 0.25 + wp.y * 0.18)));
+        col.rgb = mix(col.rgb, vec3(0.85, 0.9, 0.92), foamLine * 0.7 * smoothstep(0.3, 0.7, vnoise(wp * 1.5 + uTime * 0.2)) * (1.0 - tSnow));
+        diffuseColor.rgb = col.rgb;
+        float tH = col.a; float tRockW = rockW;
       `,
-      roughFrag: `roughnessFactor = mix(0.97, 0.55, tSnow);`,
+      roughFrag: `roughnessFactor = mix(0.96, 0.82, tRockW); roughnessFactor = mix(roughnessFactor, 0.5, tSnow); roughnessFactor = mix(roughnessFactor, 0.55, uWet * (1.0 - tSnow));`,
       normalFrag: `
         if (uDetail > 0.7) {
-        float bfw = fwidth(vWPos.x);
-        float bh = (fbm3(vWPos.xz * 0.9) * 0.6 * (1.0 - smoothstep(0.3, 1.0, bfw)) + vnoise(vWPos.xz * 4.0) * 0.25 * (1.0 - smoothstep(0.05, 0.2, bfw))) * uDetail;
-        normal = perturbN(-vViewPosition, normal, bh, 0.6);
+          float bfw = fwidth(vWPos.x);
+          float bh = tH * (1.0 - smoothstep(0.15, 1.2, bfw)) * uDetail;
+          normal = perturbN(-vViewPosition, normal, bh, 0.35 + 0.4 * tRockW);
         }
       `,
     }, 'terrain');
@@ -70,6 +104,8 @@ export class TerrainManager {
   }
 
   setQuality(q) {
+    this.treeHQ = q.treeHQ ?? 280;
+    this.understorey = q.understorey ?? true;
     this.drawDist = q.drawDist;
     this.treeDist = q.treeDist;
     this.treeDensity = q.treeDensity;
@@ -93,7 +129,7 @@ export class TerrainManager {
       const mx = (tx + 0.5) * TILE, mz = (tz + 0.5) * TILE;
       const d = Math.max(0, Math.hypot(mx - cx, mz - cz) - TILE * 0.7);
       if (d > D) continue;
-      want.set(tx + ',' + tz, { tx, tz, lod: this.lodFor(d), d, trees: d < this.treeDist });
+      want.set(tx + ',' + tz, { tx, tz, lod: this.lodFor(d), d, trees: d < this.treeDist, hq: d < this.treeHQ });
     }
     // drop far tiles
     for (const [k, t] of this.tiles) {
@@ -103,7 +139,7 @@ export class TerrainManager {
     const todo = [];
     for (const [k, w] of want) {
       const t = this.tiles.get(k);
-      if (!t || t.lod !== w.lod || t.dirty || (w.trees && !t.trees)) todo.push(w);
+      if (!t || t.lod !== w.lod || t.dirty || (w.trees && !t.trees) || (w.trees && w.hq !== t.hq)) todo.push(w);
     }
     todo.sort((a, b) => a.d - b.d);
     this.queue = todo;
@@ -181,7 +217,7 @@ export class TerrainManager {
     const H = new Float32Array(gn * gn);
     const RD = new Float32Array(gn * gn); // distance to road
     const BW = new Uint8Array(gn * gn); // dominant biome
-    const COL = new Float32Array(n * n * 3), ROCK = new Float32Array(n * n * 3), MISC = new Float32Array(n * n * 3);
+    const COL = new Float32Array(n * n * 3), ROCK = new Float32Array(n * n * 3), MISC = new Float32Array(n * n * 3), MISC2 = new Float32Array(n * n * 3);
     const wts = new Float64Array(BIOMES.length);
     const fr = {};
     yield;
@@ -196,7 +232,7 @@ export class TerrainManager {
           let bi = -1, bd = 1e18;
           for (let c = 0; c < cand.length; c += 2) {
             const k = cand[c];
-            const dx = road.x[k] - x, dz = road.z[k] - z;
+            const dx = road.x[(k) - road.b] - x, dz = road.z[(k) - road.b] - z;
             const d2 = dx * dx + dz * dz;
             if (d2 < bd) { bd = d2; bi = k; }
           }
@@ -232,6 +268,7 @@ export class TerrainManager {
           MISC[vi * 3] = wts[1];
           MISC[vi * 3 + 1] = wts[2];
           MISC[vi * 3 + 2] = 1 - smoothstep(CARVE - 0.5, CARVE + 5, dist);
+          MISC2[vi * 3] = wts[0]; MISC2[vi * 3 + 1] = wts[3]; MISC2[vi * 3 + 2] = wts[4];
         }
       }
       if ((j & 3) === 3) yield;
@@ -240,7 +277,7 @@ export class TerrainManager {
     const { index, ring } = this.getIndex(res);
     const vcount = n * n + ring.length;
     const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3);
-    const col = new Float32Array(vcount * 3), rock = new Float32Array(vcount * 3), misc = new Float32Array(vcount * 3);
+    const col = new Float32Array(vcount * 3), rock = new Float32Array(vcount * 3), misc = new Float32Array(vcount * 3), misc2 = new Float32Array(vcount * 3);
     let minY = 1e9, maxY = -1e9;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const vi = j * n + i, gi = (j + 1) * gn + (i + 1);
@@ -252,12 +289,12 @@ export class TerrainManager {
       nor[vi * 3] = nx / L; nor[vi * 3 + 1] = ny / L; nor[vi * 3 + 2] = nz / L;
       if (h < minY) minY = h; if (h > maxY) maxY = h;
     }
-    col.set(COL); rock.set(ROCK); misc.set(MISC);
+    col.set(COL); rock.set(ROCK); misc.set(MISC); misc2.set(MISC2);
     const skirt = res >= 64 ? 3 : res >= 32 ? 8 : 16;
     ring.forEach((v, k) => {
       const o = n * n + k;
       pos[o * 3] = pos[v * 3]; pos[o * 3 + 1] = pos[v * 3 + 1] - skirt; pos[o * 3 + 2] = pos[v * 3 + 2];
-      for (let c = 0; c < 3; c++) { nor[o * 3 + c] = nor[v * 3 + c]; col[o * 3 + c] = col[v * 3 + c]; rock[o * 3 + c] = rock[v * 3 + c]; misc[o * 3 + c] = misc[v * 3 + c]; }
+      for (let c = 0; c < 3; c++) { nor[o * 3 + c] = nor[v * 3 + c]; col[o * 3 + c] = col[v * 3 + c]; rock[o * 3 + c] = rock[v * 3 + c]; misc[o * 3 + c] = misc[v * 3 + c]; misc2[o * 3 + c] = misc2[v * 3 + c]; }
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -265,6 +302,7 @@ export class TerrainManager {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('aRock', new THREE.BufferAttribute(rock, 3));
     geo.setAttribute('aMisc', new THREE.BufferAttribute(misc, 3));
+    geo.setAttribute('aMisc2', new THREE.BufferAttribute(misc2, 3));
     geo.setIndex(new THREE.BufferAttribute(vcount < 65535 ? Uint16Array.from(index.array) : index.array.slice(), 1));
     geo.boundingBox = new THREE.Box3(new THREE.Vector3(0, minY - skirt, 0), new THREE.Vector3(TILE, maxY, TILE));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(TILE / 2, (minY + maxY) / 2, TILE / 2), Math.hypot(TILE / 2, TILE / 2, (maxY - minY) / 2 + skirt));
@@ -274,26 +312,28 @@ export class TerrainManager {
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     this.scene.add(mesh);
-    const tile = { tx: w.tx, tz: w.tz, lod: res, mesh, objs: [], trees: false, key: 'tile' + w.tx + ',' + w.tz };
+    const tile = { tx: w.tx, tz: w.tz, lod: res, mesh, objs: [], trees: false, hq: !!w.hq, key: 'tile' + w.tx + ',' + w.tz };
+    mesh.layers.enable(2); // terrain layer (grass height map)
     yield;
     // vegetation
     if (w.trees) {
-      this.scatter(tile, H, RD, BW, gn, step, x0, z0);
+      this.scatter(tile, H, RD, BW, gn, step, x0, z0, w.hq);
       tile.trees = true;
     }
     return tile;
   }
 
-  scatter(tile, H, RD, BW, gn, step, x0, z0) {
+  scatter(tile, H, RD, BW, gn, step, x0, z0, hq) {
     const world = this.world;
     const seed = world.seed;
     const r = rng(hash2i(tile.tx, tile.tz, seed) * 4294967296);
-    const cell = 7.5 / Math.sqrt(this.treeDensity);
+    const cell = 7.0 / Math.sqrt(this.treeDensity);
     const cells = Math.floor(TILE / cell);
-    const per = [[], [], [], []];
-    const rocks = [];
+    const per = SPECIES.map(() => []);
+    const rocks = [], bushes = [], ferns = [];
     const obstacles = [];
     const tm = world.terrain;
+    const wts = new Float64Array(BIOMES.length);
     const sample = (arr, lx, lz) => {
       const fx = lx / step + 1, fz = lz / step + 1;
       const i = Math.floor(fx), j = Math.floor(fz);
@@ -312,14 +352,19 @@ export class TerrainManager {
       const hx = sample(H, Math.min(lx + step, TILE), lz), hz = sample(H, lx, Math.min(lz + step, TILE));
       const slope = Math.hypot(hx - h, hz - h) / step;
       const patch = tm.n2.noise(gx / 140, gz / 140) * 0.5 + 0.5;
-      const rr = r(), rr2 = r();
-      if (rd < CARVE + 3.5) continue;
+      const rr = r(), rr2 = r(), rr3 = r();
+      if (rd < CARVE + 2.5 || h < 0.4) continue;
       // rocks
-      if (rr2 < B.rocks * 0.06 * this.treeDensity && h > 0.5) {
-        const s = 0.5 + r() * (b === 1 ? 2.6 : 1.4);
-        rocks.push([gx, h - s * 0.25, gz, s, r() * 6.28]);
+      if (rr2 < B.rocks * 0.07 * this.treeDensity) {
+        const s = 0.45 + Math.pow(r(), 2) * (b === 1 ? 3.4 : 1.6);
+        rocks.push([gx, h - s * 0.22, gz, s, r() * 6.28]);
         if (rd < 30 && s > 0.8) obstacles.push({ x: gx, z: gz, r: s * 0.95 });
         continue;
+      }
+      // understorey (HQ tiles only)
+      if (hq && this.understorey && rd > CARVE + 3 && slope < 0.8) {
+        if (rr3 < B.bushes * 0.35) bushes.push([gx + (r() - 0.5) * 3, h - 0.1, gz + (r() - 0.5) * 3, 0.7 + r() * 0.9, r() * 6.28]);
+        if (rr3 > 1 - B.ferns * 0.45) for (let k = 0; k < 3; k++) ferns.push([gx + (r() - 0.5) * 5, h - 0.05, gz + (r() - 0.5) * 5, 0.6 + r() * 0.7, r() * 6.28]);
       }
       if (slope > 0.75 || h < 1.2) continue;
       const dens = B.trees * (0.25 + 1.2 * smoothstep(0.35, 0.75, patch));
@@ -327,29 +372,51 @@ export class TerrainManager {
       if (rd < CARVE + 6 && r() < 0.7) continue;
       const types = B.treeTypes;
       let type = types[Math.floor(r() * types.length)];
-      if (b === 3 && h > 14) type = 0; // pines on coastal hills
-      const s = 0.75 + r() * 0.7;
-      per[type].push([gx, h - 0.15, gz, s, r() * 6.28]);
-      if (rd < 40) obstacles.push({ x: gx, z: gz, r: type === 2 ? 0.45 : 0.42 * s + 0.12 });
+      if (b === 1 && h > 95) type = 1; // spruce at the tree line
+      const s = 0.7 + r() * 0.65;
+      per[type].push([gx, h - 0.15, gz, s, r() * 6.28, b]);
+      if (rd < 40) obstacles.push({ x: gx, z: gz, r: SPECIES[type].obstacle * s + 0.1 });
     }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
-    per.forEach((list, type) => {
-      if (!list.length) return;
-      const im = new THREE.InstancedMesh(this.treeGeos[type], this.mats.foliage, list.length);
+    const M = this.mats;
+    const inst = (geo, mat, list, opt = {}) => {
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((t, k) => {
-        p.set(t[0] - x0, t[1], t[2] - z0); q.setFromAxisAngle(up, t[4]); sc.set(t[3], t[3] * (0.85 + 0.3 * ((k * 0.618) % 1)), t[3]);
+        p.set(t[0] - x0, t[1], t[2] - z0); q.setFromAxisAngle(up, t[4]);
+        const sy = opt.squash ? t[3] * (0.85 + 0.3 * ((k * 0.618) % 1)) : t[3];
+        sc.set(t[3], sy, t[3]);
         m4.compose(p, q, sc); im.setMatrixAt(k, m4);
-        const v = 0.8 + 0.4 * ((k * 0.377) % 1);
-        col.setRGB(v, v * (0.95 + 0.1 * ((k * 0.13) % 1)), v * 0.9); im.setColorAt(k, col);
+        if (opt.tint) { opt.tint(col, t, k); im.setColorAt(k, col); }
       });
       im.position.set(x0, 0, z0);
-      im.castShadow = this.shadows; im.receiveShadow = false;
+      im.castShadow = this.shadows && !opt.noShadow; im.receiveShadow = !!opt.receive;
+      if (opt.depth) im.customDepthMaterial = opt.depth;
+      im.userData.noShadow = !!opt.noShadow;
       im.computeBoundingSphere();
       this.scene.add(im); tile.objs.push(im);
+      return im;
+    };
+    const leafTint = (c, t, k) => {
+      const v = 0.82 + 0.36 * ((k * 0.377) % 1);
+      c.setRGB(v, v * (0.95 + 0.1 * ((k * 0.13) % 1)), v * 0.9);
+      // a few autumn-coloured broadleaves in the forest and by the lakes
+      if ((t[5] === 0 || t[5] === 3) && ((k * 0.731) % 1) < 0.16) c.setRGB(1.35, 0.85, 0.32);
+    };
+    per.forEach((list, type) => {
+      if (!list.length) return;
+      if (hq && this.treeGeos.hq[type].leaves) {
+        const g = this.treeGeos.hq[type];
+        inst(g.bark, SPECIES[type].bark === 'birch' ? M.birch : M.bark, list, { squash: true, tint: (c) => c.setRGB(1, 1, 1) });
+        inst(g.leaves, M.leaves, list, { squash: true, tint: leafTint, depth: M.leafDepth });
+      } else {
+        inst(hq ? this.treeGeos.hq[type].solid || this.treeGeos.lq[type] : this.treeGeos.lq[type], M.foliage, list, { squash: true, tint: (c, t, k) => { const v = 0.8 + 0.4 * ((k * 0.377) % 1); c.setRGB(v, v * (0.95 + 0.1 * ((k * 0.13) % 1)), v * 0.9); } });
+      }
     });
+    if (bushes.length) inst(this.under.bush, M.leaves, bushes, { tint: leafTint, depth: M.leafDepth });
+    if (ferns.length) inst(this.under.fern, M.leaves, ferns, { tint: (c, t, k) => c.setRGB(0.85 + 0.3 * ((k * 0.41) % 1), 1, 0.85), noShadow: true });
     if (rocks.length) {
-      const im = new THREE.InstancedMesh(this.rockGeo, this.mats.rock, rocks.length);
+      const im = new THREE.InstancedMesh(this.rockGeo, M.rock, rocks.length);
       rocks.forEach((t, k) => {
         p.set(t[0] - x0, t[1], t[2] - z0); q.setFromEuler(new THREE.Euler(t[4] * 0.3, t[4], t[4] * 0.2)); sc.set(t[3], t[3] * 0.8, t[3]);
         m4.compose(p, q, sc); im.setMatrixAt(k, m4);
@@ -376,7 +443,7 @@ export class TerrainManager {
     this.shadows = on;
     for (const t of this.tiles.values()) {
       t.mesh.receiveShadow = on;
-      for (const o of t.objs) o.castShadow = on;
+      for (const o of t.objs) o.castShadow = on && !o.userData.noShadow;
     }
   }
 

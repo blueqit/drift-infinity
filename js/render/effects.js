@@ -97,7 +97,7 @@ export class Smoke {
 }
 
 export class SkidMarks {
-  constructor(scene, max = 3000) {
+  constructor(scene, max = 3000, color = [0.012, 0.012, 0.012], opacity = 0.85) {
     this.max = max;
     const pos = new Float32Array(max * 4 * 3);
     const alpha = new Float32Array(max * 4);
@@ -113,10 +113,10 @@ export class SkidMarks {
     g.setAttribute('aAlpha', this.alpha);
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { ...U },
+      uniforms: { ...U, uSkidC: { value: new THREE.Color(...color) }, uSkidO: { value: opacity } },
       vertexShader: `attribute float aAlpha; varying float vA; varying vec3 vViewPosition; void main(){ vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); vViewPosition = mv.xyz; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying float vA; ${FOG_PARS} varying vec3 vViewPosition;
-        void main(){ vec3 c = atmosphere(vec3(0.012), vViewPosition); gl_FragColor = vec4(c, vA * 0.85);
+      fragmentShader: `uniform vec3 uSkidC; uniform float uSkidO; varying float vA; ${FOG_PARS} varying vec3 vViewPosition;
+        void main(){ vec3 c = atmosphere(uSkidC, vViewPosition); gl_FragColor = vec4(c, vA * uSkidO);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }`,

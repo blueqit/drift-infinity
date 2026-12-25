@@ -16,7 +16,54 @@ export const U = {
   uCamPos: { value: new THREE.Vector3() },
   uDetail: { value: 1 },
   uBiomeGrass: { value: new THREE.Color(0.16, 0.26, 0.09) },
+  // v2: weather + procedural texture set (filled by setTextures)
+  uSnowCover: { value: 0 },
+  uRain: { value: 0 },
+  uWind: { value: 0.2 },
+  uLightning: { value: 0 },
+  uWaterLevel: { value: 0 },
+  uHeadlights: { value: 0 },
+  tAsphalt: { value: null }, tAsphaltN: { value: null }, tDirt: { value: null }, tDirtN: { value: null },
+  tGravel: { value: null }, tGravelN: { value: null }, tGrass: { value: null }, tForest: { value: null },
+  tRock: { value: null }, tRockN: { value: null }, tSand: { value: null }, tSnow: { value: null },
+  tBark: { value: null }, tBarkN: { value: null }, tBirch: { value: null }, tBirchN: { value: null }, tLeaves: { value: null },
 };
+
+export function setTextures(tex) {
+  const map = { asphalt: 'tAsphalt', asphaltN: 'tAsphaltN', dirt: 'tDirt', dirtN: 'tDirtN', gravel: 'tGravel', gravelN: 'tGravelN', grass: 'tGrass', forest: 'tForest', rock: 'tRock', rockN: 'tRockN', sand: 'tSand', snow: 'tSnow', bark: 'tBark', barkN: 'tBarkN', birch: 'tBirch', birchN: 'tBirchN', leaves: 'tLeaves' };
+  for (const [k, u] of Object.entries(map)) if (tex[k]) U[u].value = tex[k];
+}
+
+// Texture helpers: gamma-2 decode, two-scale rotated sampling that hides
+// tiling, triplanar sampling and normal mapping without tangents.
+export const TEX_GLSL = /* glsl */ `
+uniform sampler2D tAsphalt, tAsphaltN, tDirt, tDirtN, tGravel, tGravelN, tGrass, tForest, tRock, tRockN, tSand, tSnow, tBark, tBarkN, tBirch, tBirchN, tLeaves;
+uniform float uSnowCover, uRain, uWind, uLightning, uWaterLevel;
+vec4 texD(sampler2D t, vec2 uv){ vec4 c = texture2D(t, uv); return vec4(c.rgb * c.rgb, c.a); }
+// two scales, the second rotated by ~37 deg, blended by low-frequency noise
+vec4 texAR(sampler2D t, vec2 p, float s1, float s2, float k){
+  vec4 a = texD(t, p * s1);
+  const mat2 R = mat2(0.7986, -0.6018, 0.6018, 0.7986);
+  vec4 b = texD(t, R * p * s2 + 0.37);
+  float m = smoothstep(0.3, 0.7, vnoise(p * k));
+  vec4 c = mix(a, b, m * 0.65);
+  c.rgb *= 0.88 + 0.24 * vnoise(p * k * 3.1 + 5.0);
+  return c;
+}
+vec4 triplanar(sampler2D t, vec3 p, vec3 n, float s){
+  vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z);
+  return texD(t, p.zy * s) * w.x + texD(t, p.xz * s) * w.y + texD(t, p.xy * s) * w.z;
+}
+mat3 cotFrame(vec3 N, vec3 p, vec2 uv){
+  vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 du1 = dFdx(uv), du2 = dFdy(uv);
+  vec3 dp2perp = cross(dp2, N), dp1perp = cross(N, dp1);
+  vec3 T = dp2perp * du1.x + dp1perp * du2.x; vec3 B = dp2perp * du1.y + dp1perp * du2.y;
+  float inv = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-12);
+  return mat3(T * inv, B * inv, N);
+}
+vec3 nmap(vec3 N, vec3 viewPos, vec2 uv, vec3 tn){ return normalize(cotFrame(N, -viewPos, uv) * tn); }
+vec3 unpackN(vec4 c, float strength){ vec3 n = c.xyz * 2.0 - 1.0; n.xy *= strength; return normalize(n); }
+`;
 
 export const NOISE_GLSL = /* glsl */ `
 float dhash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -68,7 +115,7 @@ export function patchMaterial(mat, extra = {}, key = 'std') {
           vWNormal = normalize(mat3(modelMatrix) * on);
         }`);
     }
-    fs = fs.replace('#include <common>', `#include <common>\n${wv ? 'varying vec3 vWPos; varying vec3 vWNormal;' : ''}\nuniform float uTime; uniform float uWet; uniform float uDetail; uniform vec3 uBiomeGrass;\n${NOISE_GLSL}\n${FOG_PARS}\n${extra.fragPars || ''}`);
+    fs = fs.replace('#include <common>', `#include <common>\n${wv ? 'varying vec3 vWPos; varying vec3 vWNormal;' : ''}\nuniform float uTime; uniform float uWet; uniform float uDetail; uniform vec3 uBiomeGrass;\n${NOISE_GLSL}\n${FOG_PARS}\n${extra.tex ? TEX_GLSL : ''}\n${extra.fragPars || ''}`);
     if (extra.colorFrag) fs = fs.replace('#include <color_fragment>', `#include <color_fragment>\n${extra.colorFrag}`);
     if (extra.roughFrag) fs = fs.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${extra.roughFrag}`);
     if (extra.metalFrag) fs = fs.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${extra.metalFrag}`);
