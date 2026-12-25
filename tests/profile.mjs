@@ -1,0 +1,23 @@
+import { chromium } from '/tmp/tools/node_modules/playwright/index.mjs';
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const p = await (await b.newContext({ viewport: { width: 640, height: 360 } })).newPage();
+await p.addInitScript(() => { localStorage.setItem('driftinf.settings.v1', JSON.stringify({ preset: 'custom', seed: 777, timeOfDay: 'day', gfx: { resScale: 0.5, drawDist: 700, treeDist: 300, treeDensity: 0.6, shadows: false, shadowRes: 1024, post: false, bloom: false, ssao: false, msaa: 0, particles: 80, mirrors: false, physicsHz: 240, detail: 0.6 } })); });
+await p.goto('http://localhost:8080/drift-infinity/');
+await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 80000, polling: 500 });
+const r = await p.evaluate(async () => {
+  const g = window.__game;
+  const T = {};
+  const wrap = (obj, name, label) => { const f = obj[name].bind(obj); obj[name] = (...a) => { const t = performance.now(); const r = f(...a); T[label] = (T[label] || 0) + performance.now() - t; return r; }; };
+  wrap(g, 'simulate', 'simulate'); wrap(g.terrain, 'update', 'terrain'); wrap(g.roads, 'update', 'roads'); wrap(g.sky, 'update', 'sky');
+  wrap(g.post, 'render', 'render'); wrap(g, 'updateEffects', 'effects'); wrap(g.audio, 'update', 'audio'); wrap(g.ui, 'updateHud', 'hud'); wrap(g.rig, 'update', 'cam'); wrap(g.car3d, 'update', 'car');
+  wrap(g, 'frame', 'frame');
+  const f0 = g.frameCount; const t0 = performance.now();
+  await new Promise(r => setTimeout(r, 15000));
+  const n = g.frameCount - f0;
+  const out = { frames: n, secs: (performance.now() - t0) / 1000 };
+  for (const k in T) out[k] = +(T[k] / n).toFixed(1);
+  out.calls = g.renderer.info.render.calls; out.tris = g.renderer.info.render.triangles; out.programs = g.renderer.info.programs.length;
+  return out;
+});
+console.log(JSON.stringify(r));
+await b.close();

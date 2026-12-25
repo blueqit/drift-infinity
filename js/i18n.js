@@ -1,0 +1,101 @@
+// Bilingual UI strings (English / Persian)
+export const STR = {
+  en: {
+    title: 'DRIFT', titleSub: 'INFINITY', tagline: 'An endless road. One perfect line.',
+    play: 'Play', drift: 'Drift', driftDesc: 'Chain slides, build combos, chase the high score.',
+    attack: 'Time Attack', attackDesc: 'Reach each checkpoint before the clock runs out.',
+    free: 'Free Roam', freeDesc: 'Cruise the endless world at your own pace.',
+    garage: 'Garage', settings: 'Settings', about: 'About', back: 'Back', resume: 'Resume', restart: 'Restart',
+    mainMenu: 'Main menu', paused: 'Paused', best: 'Best', bestDrift: 'Best drift score', bestAttack: 'Best time attack',
+    graphics: 'Graphics', audio: 'Audio', controls: 'Controls', gameplay: 'Gameplay', world: 'World', language: 'Language',
+    preset: 'Quality preset', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', custom: 'Custom',
+    resScale: 'Resolution scale', drawDist: 'Draw distance', shadows: 'Shadows', post: 'Post-processing', bloom: 'Bloom', ssao: 'Ambient occlusion (SSAO)',
+    msaa: 'Anti-aliasing (MSAA)', particles: 'Particles', mirrors: 'Rear-view mirror', treeDensity: 'Vegetation density', physicsHz: 'Physics rate (Hz)', showFps: 'Show FPS',
+    timeOfDay: 'Time of day', dawn: 'Dawn', day: 'Day', sunset: 'Sunset', night: 'Night', cycle: 'Dynamic cycle',
+    weather: 'Road surface', dry: 'Dry', wet: 'Wet',
+    master: 'Master volume', engine: 'Engine volume', sfx: 'Effects volume',
+    steerSensitivity: 'Steering sensitivity', deadzone: 'Dead zone', linearity: 'Steering linearity', steerSpeed: 'Keyboard steering speed',
+    touchMode: 'Touch steering', wheel: 'On-screen wheel', tilt: 'Tilt (gyro)', buttons: 'Buttons', vibration: 'Vibration',
+    keyBindings: 'Key bindings', pressKey: 'Press a key…', resetKeys: 'Reset keys',
+    units: 'Speed units', kmh: 'km/h', mph: 'mph', transmission: 'Transmission', auto: 'Automatic', manual: 'Manual',
+    abs: 'ABS', tcs: 'Traction control', esc: 'Stability control', steerAssist: 'Steering assist', autoClutch: 'Auto clutch',
+    difficulty: 'Difficulty', easy: 'Easy', normal: 'Normal', hard: 'Hard',
+    camera: 'Default camera', cockpit: 'Cockpit', chase: 'Chase', hood: 'Hood', orbit: 'Orbit / Photo',
+    seed: 'World seed', randomize: 'Random', apply: 'Apply', seedHint: 'Same seed = same endless road.',
+    tuning: 'Tuning', paint: 'Paint', power: 'Engine power', drivetrain: 'Drivetrain', diff: 'Differential', lsdLock: 'LSD lock',
+    gripFront: 'Front tyre grip', gripRear: 'Rear tyre grip', pressureFront: 'Front pressure (bar)', pressureRear: 'Rear pressure (bar)',
+    camberFront: 'Front camber (°)', camberRear: 'Rear camber (°)', springFront: 'Front springs', springRear: 'Rear springs', damper: 'Dampers',
+    arbFront: 'Front anti-roll bar', arbRear: 'Rear anti-roll bar', brakeBias: 'Brake bias (front)', brakeForce: 'Brake force', steerLock: 'Steering lock (°)',
+    finalDrive: 'Final drive', gear1: '1st gear', gear2: '2nd gear', gear3: '3rd gear', gear4: '4th gear', gear5: '5th gear', gear6: '6th gear',
+    OPEN: 'Open', LSD: 'Limited slip', LOCKED: 'Locked', RWD: 'RWD', AWD: 'AWD', FWD: 'FWD',
+    resetTune: 'Reset to stock', carName: 'Kaveh GT · 400 hp · RWD',
+    score: 'Score', combo: 'Combo', angle: 'Angle', distance: 'Distance', time: 'Time', checkpoint: 'Checkpoint', speed: 'Speed', gear: 'Gear',
+    timeUp: 'Time up!', newRecord: 'New record!', driftEnd: 'Drift', crashed: 'Crashed — combo lost', offroad: 'Off road',
+    great: 'Great drift!', insane: 'Insane!', smooth: 'Smooth!', tandem: 'Linked!',
+    loading: 'Building the world…', tapToStart: 'Tap or press any key', install: 'Install app', update: 'Update available — tap to reload',
+    offline: 'Ready to play offline', rotate: 'Rotate your device to landscape',
+    aboutText: 'Drift Infinity is an endless procedural drift game. Every seed creates a unique, never-repeating road through forests, mountain passes, deserts, coastlines and neon districts. Physics: 4-wheel raycast suspension, Pacejka tyres with combined slip, engine, clutch, gearbox and differential — simulated at up to 240 Hz.',
+    credits: 'Credits', controlsHelp: 'Controls',
+    help_kb: 'W/↑ throttle · S/↓ brake (hold to reverse) · A/D steer · Space handbrake · E/Q shift (manual) · X clutch · C camera · R reset · B look back · L lights · Esc pause',
+    help_pad: 'Gamepad: RT throttle · LT brake · left stick steer · A handbrake · RB/LB shift · Y camera · X reset · Start pause',
+    help_touch: 'Touch: wheel/tilt on the left, pedals on the right, HB handbrake, ▲▼ shift',
+    reset: 'Reset', lights: 'Lights', biome: 'Area', fps: 'FPS', on: 'On', off: 'Off', km: 'km', m: 'm',
+    hbShort: 'HB', gas: 'GAS', brk: 'BRK',
+  },
+  fa: {
+    title: 'دریفت', titleSub: 'بی‌نهایت', tagline: 'جاده‌ای بی‌پایان. یک خط بی‌نقص.',
+    play: 'بازی', drift: 'دریفت', driftDesc: 'سُرخوردن‌ها را زنجیر کن، کمبو بساز و رکورد بزن.',
+    attack: 'تایم اتک', attackDesc: 'پیش از تمام شدن زمان به هر ایست بازرسی برس.',
+    free: 'رانندگی آزاد', freeDesc: 'در دنیای بی‌پایان با سرعت دلخواه برانید.',
+    garage: 'گاراژ', settings: 'تنظیمات', about: 'درباره', back: 'بازگشت', resume: 'ادامه', restart: 'شروع دوباره',
+    mainMenu: 'منوی اصلی', paused: 'توقف', best: 'بهترین', bestDrift: 'بهترین امتیاز دریفت', bestAttack: 'بهترین تایم اتک',
+    graphics: 'گرافیک', audio: 'صدا', controls: 'کنترل‌ها', gameplay: 'گیم‌پلی', world: 'جهان', language: 'زبان',
+    preset: 'کیفیت', low: 'پایین', medium: 'متوسط', high: 'بالا', ultra: 'فوق‌العاده', custom: 'سفارشی',
+    resScale: 'مقیاس وضوح', drawDist: 'فاصلهٔ دید', shadows: 'سایه‌ها', post: 'پس‌پردازش', bloom: 'درخشش (Bloom)', ssao: 'انسداد محیطی (SSAO)',
+    msaa: 'ضدپله (MSAA)', particles: 'ذرات', mirrors: 'آینهٔ عقب', treeDensity: 'تراکم پوشش گیاهی', physicsHz: 'نرخ فیزیک (هرتز)', showFps: 'نمایش FPS',
+    timeOfDay: 'زمان روز', dawn: 'سپیده‌دم', day: 'روز', sunset: 'غروب', night: 'شب', cycle: 'چرخهٔ پویا',
+    weather: 'سطح جاده', dry: 'خشک', wet: 'خیس',
+    master: 'صدای کل', engine: 'صدای موتور', sfx: 'صدای جلوه‌ها',
+    steerSensitivity: 'حساسیت فرمان', deadzone: 'ناحیهٔ مرده', linearity: 'خطی‌بودن فرمان', steerSpeed: 'سرعت فرمان کیبورد',
+    touchMode: 'فرمان لمسی', wheel: 'فرمان روی صفحه', tilt: 'کج‌کردن (ژیروسکوپ)', buttons: 'دکمه‌ها', vibration: 'لرزش',
+    keyBindings: 'کلیدها', pressKey: 'یک کلید بزنید…', resetKeys: 'بازنشانی کلیدها',
+    units: 'واحد سرعت', kmh: 'کیلومتر/ساعت', mph: 'مایل/ساعت', transmission: 'گیربکس', auto: 'اتوماتیک', manual: 'دستی',
+    abs: 'ترمز ضدقفل (ABS)', tcs: 'کنترل کشش', esc: 'کنترل پایداری', steerAssist: 'دستیار فرمان', autoClutch: 'کلاچ خودکار',
+    difficulty: 'سختی', easy: 'آسان', normal: 'عادی', hard: 'سخت',
+    camera: 'دوربین پیش‌فرض', cockpit: 'داخل کابین', chase: 'تعقیب', hood: 'روی کاپوت', orbit: 'مداری / عکاسی',
+    seed: 'بذر جهان', randomize: 'تصادفی', apply: 'اعمال', seedHint: 'بذر یکسان = جادهٔ بی‌پایان یکسان.',
+    tuning: 'تیونینگ', paint: 'رنگ', power: 'قدرت موتور', drivetrain: 'دیفرانسیل محرک', diff: 'دیفرانسیل', lsdLock: 'قفل LSD',
+    gripFront: 'چسبندگی لاستیک جلو', gripRear: 'چسبندگی لاستیک عقب', pressureFront: 'باد جلو (بار)', pressureRear: 'باد عقب (بار)',
+    camberFront: 'کمبر جلو (درجه)', camberRear: 'کمبر عقب (درجه)', springFront: 'فنر جلو', springRear: 'فنر عقب', damper: 'کمک‌فنر',
+    arbFront: 'میل‌موجگیر جلو', arbRear: 'میل‌موجگیر عقب', brakeBias: 'توزیع ترمز (جلو)', brakeForce: 'نیروی ترمز', steerLock: 'زاویهٔ فرمان (درجه)',
+    finalDrive: 'دندهٔ دیفرانسیل', gear1: 'دندهٔ ۱', gear2: 'دندهٔ ۲', gear3: 'دندهٔ ۳', gear4: 'دندهٔ ۴', gear5: 'دندهٔ ۵', gear6: 'دندهٔ ۶',
+    OPEN: 'باز', LSD: 'لغزش محدود', LOCKED: 'قفل', RWD: 'دیفرانسیل عقب', AWD: 'چهارچرخ', FWD: 'دیفرانسیل جلو',
+    resetTune: 'بازگشت به کارخانه', carName: 'کاوه GT · ۴۰۰ اسب بخار · محور عقب',
+    score: 'امتیاز', combo: 'کمبو', angle: 'زاویه', distance: 'مسافت', time: 'زمان', checkpoint: 'ایست بازرسی', speed: 'سرعت', gear: 'دنده',
+    timeUp: 'وقت تمام شد!', newRecord: 'رکورد جدید!', driftEnd: 'دریفت', crashed: 'تصادف — کمبو از دست رفت', offroad: 'خارج از جاده',
+    great: 'دریفت عالی!', insane: 'دیوانه‌وار!', smooth: 'نرم و تمیز!', tandem: 'زنجیره‌ای!',
+    loading: 'در حال ساختن جهان…', tapToStart: 'برای شروع لمس کنید یا کلیدی بزنید', install: 'نصب برنامه', update: 'نسخهٔ جدید آماده است — برای بارگذاری لمس کنید',
+    offline: 'آمادهٔ بازی آفلاین', rotate: 'دستگاه را افقی بچرخانید',
+    aboutText: 'دریفت بی‌نهایت یک بازی دریفت رویه‌ای بی‌پایان است. هر بذر جاده‌ای یکتا و تکرارنشدنی می‌سازد که از جنگل، گردنهٔ کوهستانی، کویر، ساحل و منطقهٔ نئون می‌گذرد. فیزیک: تعلیق چهارچرخ با پرتوافکنی، لاستیک پاچکا با لغزش ترکیبی، موتور، کلاچ، گیربکس و دیفرانسیل — شبیه‌سازی‌شده تا ۲۴۰ هرتز.',
+    credits: 'سازندگان', controlsHelp: 'راهنمای کنترل',
+    help_kb: 'W/↑ گاز · S/↓ ترمز (نگه‌داشتن = دنده‌عقب) · A/D فرمان · Space ترمزدستی · E/Q تعویض دنده (دستی) · X کلاچ · C دوربین · R بازنشانی · B نگاه به عقب · L چراغ · Esc توقف',
+    help_pad: 'دسته: RT گاز · LT ترمز · استیک چپ فرمان · A ترمزدستی · RB/LB دنده · Y دوربین · X بازنشانی · Start توقف',
+    help_touch: 'لمسی: فرمان/کج‌کردن در چپ، پدال‌ها در راست، HB ترمزدستی، ▲▼ دنده',
+    reset: 'بازنشانی', lights: 'چراغ‌ها', biome: 'منطقه', fps: 'FPS', on: 'روشن', off: 'خاموش', km: 'کیلومتر', m: 'متر',
+    hbShort: 'ترمزدستی', gas: 'گاز', brk: 'ترمز',
+  },
+};
+
+let lang = 'en';
+export function setLang(l) { lang = STR[l] ? l : 'en'; }
+export function getLang() { return lang; }
+export function t(key) { return (STR[lang] && STR[lang][key]) ?? STR.en[key] ?? key; }
+export function num(v, digits = 0) {
+  const s = typeof v === 'number' ? v.toFixed(digits) : String(v);
+  if (lang !== 'fa') return s;
+  return s.replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]).replace('.', '٫');
+}
+export function fmtInt(v) {
+  const s = Math.round(v).toLocaleString('en-US');
+  return lang === 'fa' ? s.replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]).replace(/,/g, '٬') : s;
+}

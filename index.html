@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Drift Infinity · دریفت بی‌نهایت</title>
+<meta name="description" content="Endless procedural drift game with real vehicle physics. Plays offline.">
+<meta name="theme-color" content="#0b0d12">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Drift ∞">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="preload" href="./fonts/Vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+<canvas id="game" aria-label="Drift Infinity 3D view"></canvas>
+
+<!-- loading -->
+<div id="loading" class="screen show">
+  <div class="logo small"><span class="l1" data-i18n="title">DRIFT</span><span class="inf">∞</span><span class="l2" data-i18n="titleSub">INFINITY</span></div>
+  <div class="bar"><i id="loadBar"></i></div>
+  <div class="hint" data-i18n="loading">Building the world…</div>
+</div>
+
+<!-- main menu -->
+<div id="menu" class="screen">
+  <div class="menu-shade"></div>
+  <header class="topbar">
+    <div class="chips">
+      <button class="chip" id="langBtn" aria-label="Language">EN · فا</button>
+      <button class="chip hidden" id="installBtn" data-i18n="install">Install app</button>
+    </div>
+  </header>
+  <div class="menu-col">
+    <div class="logo"><span class="l1" data-i18n="title">DRIFT</span><span class="inf">∞</span><span class="l2" data-i18n="titleSub">INFINITY</span></div>
+    <p class="tagline" data-i18n="tagline">An endless road. One perfect line.</p>
+    <div class="modes">
+      <button class="mode" data-mode="drift"><b data-i18n="drift">Drift</b><span data-i18n="driftDesc"></span><em class="best" id="bestDrift"></em></button>
+      <button class="mode" data-mode="attack"><b data-i18n="attack">Time Attack</b><span data-i18n="attackDesc"></span><em class="best" id="bestAttack"></em></button>
+      <button class="mode" data-mode="free"><b data-i18n="free">Free Roam</b><span data-i18n="freeDesc"></span></button>
+    </div>
+    <div class="row-btns">
+      <button class="btn ghost" id="garageBtn" data-i18n="garage">Garage</button>
+      <button class="btn ghost" id="settingsBtn" data-i18n="settings">Settings</button>
+      <button class="btn ghost" id="aboutBtn" data-i18n="about">About</button>
+    </div>
+  </div>
+  <footer class="menu-foot"><span id="seedLabel"></span><span id="offlineLabel"></span></footer>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <div class="hud-chip" id="biomeChip"></div>
+    <div id="modeBox" class="mode-box"></div>
+    <div class="hud-chip right"><span id="fps"></span><button class="icon-btn" id="pauseBtn" aria-label="Pause">❚❚</button></div>
+  </div>
+  <div id="popups"></div>
+  <div id="dash" class="dash">
+    <svg viewBox="0 0 200 120" class="rpm"><path id="rpmBg" d="M20 110 A 80 80 0 0 1 180 110" /><path id="rpmArc" d="M20 110 A 80 80 0 0 1 180 110" /><path id="rpmRed" d="M161 50 A 80 80 0 0 1 180 110" /></svg>
+    <div class="spd"><b id="spd">0</b><small id="spdUnit">km/h</small></div>
+    <div class="gear" id="gearLbl">N</div>
+    <div class="assist" id="assistLbl"></div>
+  </div>
+  <div id="touch" class="touch hidden">
+    <div class="t-left">
+      <div id="tWheel" class="t-wheel"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" /><circle cx="50" cy="50" r="10" /><path d="M6 50 H40 M60 50 H94 M50 60 V94" /><rect x="47" y="4" width="6" height="8" rx="2" class="mark"/></svg></div>
+      <div id="tSteerBtns" class="t-steerbtns hidden"><button id="tLeft">◀</button><button id="tRight">▶</button></div>
+    </div>
+    <div class="t-right">
+      <div class="t-shift"><button id="tUp">▲</button><button id="tDown">▼</button></div>
+      <button id="tHB" class="t-hb" data-i18n="hbShort">HB</button>
+      <div class="t-pedal brake" id="tBrake"><span data-i18n="brk">BRK</span></div>
+      <div class="t-pedal gas" id="tGas"><span data-i18n="gas">GAS</span></div>
+    </div>
+    <button id="tCam" class="t-cam" aria-label="Camera">◎</button>
+  </div>
+</div>
+
+<!-- pause -->
+<div id="pause" class="screen modal">
+  <div class="panel narrow">
+    <h2 data-i18n="paused">Paused</h2>
+    <button class="btn" id="resumeBtn" data-i18n="resume">Resume</button>
+    <button class="btn ghost" id="restartBtn" data-i18n="restart">Restart</button>
+    <button class="btn ghost" id="pSettingsBtn" data-i18n="settings">Settings</button>
+    <button class="btn ghost" id="pGarageBtn" data-i18n="garage">Garage</button>
+    <button class="btn ghost" id="quitBtn" data-i18n="mainMenu">Main menu</button>
+    <p class="help" data-i18n="help_kb"></p>
+  </div>
+</div>
+
+<!-- results -->
+<div id="results" class="screen modal">
+  <div class="panel narrow">
+    <h2 id="resTitle"></h2>
+    <div id="resBody" class="res-body"></div>
+    <button class="btn" id="resRetry" data-i18n="restart">Restart</button>
+    <button class="btn ghost" id="resMenu" data-i18n="mainMenu">Main menu</button>
+  </div>
+</div>
+
+<!-- settings -->
+<div id="settings" class="screen modal">
+  <div class="panel wide">
+    <div class="panel-head"><h2 data-i18n="settings">Settings</h2><button class="btn ghost small" data-close data-i18n="back">Back</button></div>
+    <nav class="tabs" id="setTabs"></nav>
+    <div class="tab-body" id="setBody"></div>
+  </div>
+</div>
+
+<!-- garage -->
+<div id="garage" class="screen side">
+  <div class="panel side-panel">
+    <div class="panel-head"><h2 data-i18n="garage">Garage</h2><button class="btn ghost small" data-close data-i18n="back">Back</button></div>
+    <p class="car-name" data-i18n="carName"></p>
+    <div id="garageBody" class="tab-body"></div>
+  </div>
+</div>
+
+<!-- about -->
+<div id="about" class="screen modal">
+  <div class="panel">
+    <div class="panel-head"><h2 data-i18n="about">About</h2><button class="btn ghost small" data-close data-i18n="back">Back</button></div>
+    <p data-i18n="aboutText"></p>
+    <h3 data-i18n="controlsHelp">Controls</h3>
+    <p class="help" data-i18n="help_kb"></p>
+    <p class="help" data-i18n="help_pad"></p>
+    <p class="help" data-i18n="help_touch"></p>
+    <h3 data-i18n="credits">Credits</h3>
+    <p class="help" dir="ltr">Engine: three.js r188 (MIT). Font: Vazirmatn by Saber Rastikerdar (OFL 1.1). Techniques inspired by diffusionstudio/fuji-drift (MIT). All models, textures and sounds are generated procedurally in code.</p>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<div id="rotate" class="rotate"><div>⟳</div><p data-i18n="rotate">Rotate your device to landscape</p></div>
+<noscript>This game needs JavaScript and WebGL2.</noscript>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
