@@ -22,14 +22,14 @@ export function atmosAt(hour) {
   const { elev, dir: sunDir } = sunDirAt(hour);
   const e = elev * 57.3;
   const day = smoothstep(-4, 18, e);
-  const golden = smoothstep(-6, 2, e) * (1 - smoothstep(4, 22, e));
-  const night = 1 - smoothstep(-10, 0, e);
+  const golden = smoothstep(-16, 3, e) * (1 - smoothstep(4, 22, e)); // v4: glow fades over ~70 game min after sunset (was -6..2: mean frame luminance fell 0.1 per 6 game min)
+  const night = 1 - smoothstep(-15, 2, e); // v4: wider (was -10..0) so dusk darkens gradually
   let zenith = mixc([0.01, 0.014, 0.035], [0.13, 0.3, 0.68], day);
   zenith = mixc(zenith, [0.2, 0.22, 0.42], golden * 0.5);
   let horizon = mixc([0.03, 0.04, 0.075], [0.62, 0.74, 0.88], day);
   horizon = mixc(horizon, [1.0, 0.5, 0.26], golden * 0.85);
   const sunCol = mixc([1.0, 0.45, 0.2], [1.0, 0.95, 0.88], smoothstep(2, 30, e));
-  const sunI = 2.8 * smoothstep(-3, 10, e); // 3.4 blew bright sand/grass out to white through ACES
+  const sunI = 2.8 * smoothstep(-5, 12, e); // 3.4 blew bright sand/grass out to white through ACES
   const fog = mixc(mixc([0.035, 0.045, 0.08], [0.6, 0.71, 0.86], day), [0.92, 0.58, 0.38], golden * 0.7);
   return {
     hour, elev, sunDir, zenith, horizon, sunCol, sunI, night, golden, day, fog,
@@ -37,7 +37,7 @@ export function atmosAt(hour) {
     hemiGround: mixc([0.02, 0.02, 0.03], [0.32, 0.28, 0.22], day),
     hemiI: lerp(0.35, 1.25, day),
     exposure: lerp(1.6, 1.0, day),
-    stars: night,
+    stars: 1 - smoothstep(-15, -3, e), // stars appear gradually after sunset (nautical -> astronomical twilight)
   };
 }
 
@@ -46,7 +46,10 @@ uniform vec3 uSunDir2; uniform float uRayleigh, uTurbidity, uMieCoef;
 varying vec3 vDir; varying vec3 vBetaR; varying vec3 vBetaM; varying float vSunE; varying float vSunfade;
 const vec3 totalRayleigh = vec3(5.804542996261093E-6, 1.3562911419845635E-5, 3.0265902468824876E-5);
 const vec3 MieConst = vec3(1.8399918514433978E14, 2.7798023919660528E14, 4.0790479543861094E14);
-float sunIntensity(float c){ c = clamp(c, -1.0, 1.0); return 1000.0 * max(0.0, 1.0 - exp(-((1.6110731556870734 - acos(c)) / 1.5))); }
+// v4: softplus instead of max(0, x) so the scattered light fades out over ~8 deg
+// below the horizon (the hard cutoff at -2.3 deg dropped the sky and the env map
+// in a few game minutes at sunset/sunrise)
+float sunIntensity(float c){ c = clamp(c, -1.0, 1.0); float x = 1.6110731556870734 - acos(c); x = 0.1 * log(1.0 + exp(clamp(x / 0.1, -30.0, 30.0))); return 1000.0 * (1.0 - exp(-x / 1.5)); }
 void main(){
   vDir = normalize(position);
   vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww;
@@ -102,18 +105,18 @@ void main(){
   col = mix(col, blueSky * uGain, 0.8 * dayK);
   // night sky: deep blue gradient, milky way, stars
   vec3 night = mix(vec3(0.004, 0.007, 0.018), vec3(0.012, 0.018, 0.04), 1.0 - clamp(h, 0.0, 1.0));
-  if (uStars > 0.01 && h > 0.0) {
+  if (uStars > 0.001 && h > 0.0) {
     vec3 sp = d * 260.0; vec3 cell = floor(sp); vec3 fr = fract(sp) - 0.5;
     float st = dhash12(cell.xy + cell.z * 17.13);
     float star = step(0.992, st) * smoothstep(0.16, 0.02, length(fr)) * (0.4 + 0.6 * fract(st * 913.7));
     float tw = 0.7 + 0.3 * sin(uTimeS * 2.5 + st * 60.0);
     vec3 tint = mix(vec3(1.0, 0.85, 0.7), vec3(0.75, 0.85, 1.0), fract(st * 51.3));
-    night += tint * star * tw * 2.4 * smoothstep(0.02, 0.3, h);
+    night += tint * star * tw * 2.4 * smoothstep(0.02, 0.3, h) * uStars; // v4: fades with twilight + cloud (no pop)
     // milky way band
     vec3 mwN = normalize(vec3(0.3, 0.55, 0.78));
     float band = exp(-pow(dot(d, mwN) / 0.16, 2.0));
     float mw = band * (0.5 + 0.8 * fbm5(vec2(atan(d.z, d.x) * 3.0, d.y * 6.0))) ;
-    night += vec3(0.05, 0.055, 0.08) * mw * smoothstep(0.0, 0.25, h);
+    night += vec3(0.05, 0.055, 0.08) * mw * smoothstep(0.0, 0.25, h) * uStars;
   }
   col = mix(col, night * (1.0 - uCloud * 0.8) + col * 0.2, uNightS);
   // moon disc with phase (lit hemisphere toward the sun direction)
@@ -444,11 +447,34 @@ export class Sky {
     // lights: sun by day, moonlight (scaled by phase) by night
     const moonLit = 0.5 - 0.5 * Math.cos(this.moonPhase * Math.PI * 2);
     const moonI = (0.08 + 0.2 * moonLit) * a.night * (1 - cloud * 0.7);
-    const useSun = a.sunI > 0.05;
-    const lightDir = useSun ? a.sunDir : (md.y > 0.1 ? md.clone() : new THREE.Vector3(-a.sunDir.x, Math.abs(a.sunDir.y) * 0.8 + 0.25, -a.sunDir.z).normalize());
+    // v4: the one directional light blends continuously from the sun to the
+    // moon (direction, colour, intensity) through twilight, when both are
+    // faint, so shadows and shading never jump. Below the horizon the moon's
+    // light comes from a high sky direction that also blends in smoothly.
+    const T = this._lt || (this._lt = { md: new THREE.Vector3(), fake: new THREE.Vector3(), dir: new THREE.Vector3(), c0: new THREE.Color(), c1: new THREE.Color() });
+    T.fake.set(-a.sunDir.x, Math.abs(a.sunDir.y) * 0.8 + 0.25, -a.sunDir.z).normalize();
+    const slerpTo = (out, a0, b0, t) => {
+      const d = clamp(a0.dot(b0), -1, 1), ang = Math.acos(d);
+      if (ang < 1e-4) return out.copy(b0);
+      const s0 = Math.sin((1 - t) * ang) / Math.sin(ang), s1 = Math.sin(t * ang) / Math.sin(ang);
+      return out.copy(a0).multiplyScalar(s0).addScaledVector(b0, s1).normalize();
+    };
+    slerpTo(T.md, T.fake, md, smoothstep(-0.1, 0.4, md.y)); // moonrise/moonset: great-circle blend over ~1.7 game hours
+    // direction + colour weight follows the sun's elevation over ~75 game
+    // minutes (not the intensity ratio, which flips within a few minutes at
+    // sunrise/sunset), along a great-circle path through a raised midpoint so
+    // nearly opposite sun/moon directions never pass through zero.
+    const ws = smoothstep(-0.25, 0.08, a.elev);
+    if (!T.sd) { T.sd = new THREE.Vector3(); T.mid = new THREE.Vector3(); T.up = new THREE.Vector3(0, 1, 0); }
+    T.sd.copy(a.sunDir); if (T.sd.y < 0.06) { T.sd.y = 0.06; T.sd.normalize(); } // never light from below the ground
+    const opp = Math.max(0, -T.md.dot(T.sd));
+    T.mid.copy(T.md).add(T.sd).addScaledVector(T.up, 0.25 + 2 * opp).normalize();
+    const lightDir = ws < 0.5 ? slerpTo(T.dir, T.md, T.mid, ws * 2) : slerpTo(T.dir, T.mid, T.sd, ws * 2 - 1);
     this.lightDir = lightDir;
-    this.sun.color.setRGB(...(useSun ? a.sunCol : [0.55, 0.65, 1.0]));
-    this.sun.intensity = Math.max(a.sunI, moonI) + flash * 2.5;
+    this.sun.color.copy(T.c0.setRGB(0.55, 0.65, 1.0).lerp(T.c1.setRGB(...a.sunCol), ws));
+    this.sun.intensity = a.sunI + moonI + flash * 2.5;
+    // overcast skies soften shadows (less direct light, more diffuse)
+    this.sun.shadow.intensity = clamp(1 - 0.55 * smoothstep(0.45, 1.0, cloud) - 0.3 * fogAmt, 0.25, 1);
     this.sun.position.copy(focus).addScaledVector(lightDir, 150);
     this.sun.target.position.copy(focus);
     this.sun.target.updateMatrixWorld();
@@ -476,8 +502,17 @@ export class Sky {
 
     // environment map refresh when light or weather changed noticeably
     this.envT -= dt;
-    const key = [Math.round(hour * 4), Math.round(cloud * 8), Math.round(storm * 4), Math.round(fogAmt * 6), bf.join()].join('|');
-    if (key !== this.envKey && this.envT <= 0) { this.envKey = key; this.envT = 1.5; this.refreshEnv(); }
+    // small steps (every 5 game minutes / weather twentieths) keep reflections
+    // and ambient changing gradually instead of in visible jumps
+    const key = [Math.round(hour * 12), Math.round(cloud * 20), Math.round(storm * 10), Math.round(fogAmt * 12), bf.join()].join('|');
+    // continuous sky brightness; between refreshes the env map is scaled by
+    // (now / at refresh) so image-based light changes smoothly instead of in
+    // a step every refresh (v4)
+    const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    const skyL = (lum(a.zenith) * 0.45 + lum(a.horizon) * 0.4 + lum(fog) * 0.15) * (1 - 0.35 * storm) + 1e-4;
+    this.skyL = skyL;
+    if (key !== this.envKey && this.envT <= 0) { this.envKey = key; this.envT = 1.0; this.refreshEnv(); this.envL = skyL; }
+    this.scene.environmentIntensity = clamp(skyL / (this.envL || skyL), 0.05, 20);
   }
 
   refreshEnv() {
@@ -485,7 +520,7 @@ export class Sky {
     for (const k of Object.keys(this.skyU)) if (k !== 'uCloudQ') this.envU[k] = this.skyU[k];
     this.envDome.material.uniforms = this.envU;
     this.envDome.position.set(0, 0, 0);
-    this.envRT = this.pmrem.fromScene(this.envScene, 0.03, 0.1, 2000);
+    this.envRT = this.pmrem.fromScene(this.envScene, 0.03, 0.1, 2000, { size: this.envSize || 128 });
     this.scene.environment = this.envRT.texture;
     if (old) old.dispose();
   }

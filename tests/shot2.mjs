@@ -17,6 +17,7 @@ const PRE = {
 const gfx = { ...(PRE[c.preset || 'shot']), ...(c.gfx || {}) };
 const st = { v: 2, preset: 'custom', autoQuality: false, gfx, lang: c.lang || 'en', seed: c.seed || 4242, timeOfDay: c.tod || 'day', weather: c.weather || 'clear', camera: c.cam || 'chase', showFps: false, ...(c.settings || {}) };
 await p.addInitScript((s) => { localStorage.setItem('driftinf.settings.v1', JSON.stringify(s)); }, st);
+await p.addInitScript(() => { localStorage.setItem('driftinf.install.v1', 'dismissed'); }); // first-launch install guide must not cover the menu
 await p.goto('http://localhost:8080/drift-infinity/');
 await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 120000, polling: 500 });
 await p.evaluate(async (c) => {

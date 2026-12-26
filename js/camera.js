@@ -31,10 +31,38 @@ export class CameraRig {
       drag = { x: e.clientX, y: e.clientY };
     });
     window.addEventListener('pointerup', () => { drag = null; });
+    // v4 free look: in the driving views, dragging a finger / the mouse on the
+    // open screen (not on a button: those sit above the canvas and keep their
+    // own pointers) orbits / turns the head freely through 360 deg; on release
+    // the view glides back to the default. One pointer owns the look at a time,
+    // so steering + pedals + a look drag work together (multi-touch safe).
+    this.free = { yaw: 0, pitch: 0, held: false, id: null, x: 0, y: 0, moved: 0 };
+    const F = this.free;
+    dom.addEventListener('pointerdown', (e) => {
+      if (this.mode === 'orbit' || F.id !== null || !this.lookEnabled) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      F.id = e.pointerId; F.held = true; F.x = e.clientX; F.y = e.clientY; F.moved = 0;
+      try { dom.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+    });
+    dom.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== F.id) return;
+      const dx = e.clientX - F.x, dy = e.clientY - F.y;
+      F.x = e.clientX; F.y = e.clientY; F.moved += Math.abs(dx) + Math.abs(dy);
+      const k = 5.2 / Math.max(320, Math.min(innerWidth, 1400)); // a full-width drag ~ 300 deg
+      F.yaw = wrapAngle(F.yaw - dx * k);
+      F.pitch = clamp(F.pitch + dy * k * 0.7, -0.55, 0.75);
+    });
+    const end = (e) => { if (e.pointerId !== F.id) return; F.id = null; F.held = false; try { dom.releasePointerCapture(e.pointerId); } catch (er) { /* ignore */ } };
+    dom.addEventListener('pointerup', end);
+    dom.addEventListener('pointercancel', end);
+    dom.addEventListener('lostpointercapture', end);
+    this.lookEnabled = true;
     dom.addEventListener('wheel', (e) => { if (this.mode === 'orbit') this.orbit.dist = clamp(this.orbit.dist * (1 + Math.sign(e.deltaY) * 0.08), 3.5, 25); }, { passive: true });
   }
 
   setMode(m) { this.mode = m; this.init = false; }
+  // is the view currently turned away from its default by the free look?
+  get looking() { return this.free.held || Math.abs(this.free.yaw) > 0.01 || Math.abs(this.free.pitch) > 0.01; }
   // per-vehicle viewpoints: eye (cockpit), hood camera and the body size for the chase camera
   setVehicle({ eye, hood, size }) {
     this.eye = eye.clone();
@@ -68,6 +96,14 @@ export class CameraRig {
     this.shake *= Math.exp(-dt * 6);
     const shakeV = T.shake.set((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(this.shake * 0.08);
 
+    // free look glides back to the default view once released
+    const F = this.free;
+    if (!F.held) {
+      const kr = 1 - Math.exp(-dt * 3.2);
+      F.yaw = wrapAngle(F.yaw); F.yaw -= F.yaw * kr; F.pitch -= F.pitch * kr;
+      if (Math.abs(F.yaw) < 1e-4) F.yaw = 0; if (Math.abs(F.pitch) < 1e-4) F.pitch = 0;
+    }
+    if (this.mode === 'orbit') { F.yaw = 0; F.pitch = 0; }
     if (this.mode === 'chase') {
       const heading = Math.atan2(fwd.x, fwd.z);
       const velH = Math.atan2(vel.x, vel.z);
@@ -82,7 +118,10 @@ export class CameraRig {
       const K = this.chaseK || { dist: 5.9, h: 1.85, look: 0.75 };
       const dist = K.dist + clamp(v / 60, 0, 1) * 1.2;
       const height = K.h + clamp(v / 60, 0, 1) * 0.15;
-      const desired = T.des.set(p.x - Math.sin(this.yaw) * dist, p.y + height, p.z - Math.cos(this.yaw) * dist);
+      // free look orbits the camera around the car (yaw) and up / down (pitch)
+      const cyaw = this.yaw + F.yaw, cp = Math.max(-0.12, F.pitch);
+      const hd = dist * Math.cos(cp), vh = height + dist * Math.sin(cp) * 0.9;
+      const desired = T.des.set(p.x - Math.sin(cyaw) * hd, p.y + vh, p.z - Math.cos(cyaw) * hd);
       if (!this.init) { this.pos.copy(desired); this.init = true; }
       // spring follow (vertical softer)
       const k = 1 - Math.exp(-dt * 9);
@@ -93,7 +132,8 @@ export class CameraRig {
       const g = this.world.ground(this.pos.x, this.pos.z, car.wheels[0].hint, this._gq);
       this.pos.y = Math.max(this.pos.y, g.h + 0.7);
       cam.position.copy(this.pos).add(shakeV);
-      this.look.set(p.x + Math.sin(this.yaw) * 2.5, p.y + K.look, p.z + Math.cos(this.yaw) * 2.5);
+      const la = 2.5 * (1 - Math.min(1, Math.abs(F.yaw) / 1.2));
+      this.look.set(p.x + Math.sin(cyaw) * la, p.y + K.look, p.z + Math.cos(cyaw) * la);
       cam.up.set(0, 1, 0);
       cam.lookAt(this.look);
       targetFov = 60 + clamp(v / 70, 0, 1) * 16;
@@ -111,15 +151,15 @@ export class CameraRig {
       let lookYaw = this.mode === 'cockpit' ? clamp(beta * 0.45 - car.steerAngle * 0.35, -0.7, 0.7) : clamp(beta * 0.3, -0.4, 0.4);
       if (lookBack) lookYaw = Math.PI;
       this.lookYaw = lerp(this.lookYaw || 0, lookYaw, 1 - Math.exp(-dt * (lookBack ? 14 : 4)));
-      const tq = T.q1.copy(q).multiply(T.q2.setFromAxisAngle(T.Y, this.lookYaw));
+      const tq = T.q1.copy(q).multiply(T.q2.setFromAxisAngle(T.Y, this.lookYaw + F.yaw));
       // stabilise the head a little (humans level their eyes)
-      const level = T.lv.setFromEuler(T.e.set(0, Math.atan2(fwd.x, fwd.z) + this.lookYaw, 0, 'YXZ'));
+      const level = T.lv.setFromEuler(T.e.set(0, Math.atan2(fwd.x, fwd.z) + this.lookYaw + F.yaw, 0, 'YXZ'));
       tq.slerp(level, this.mode === 'cockpit' ? 0.35 : 0.15);
       // camera looks down -Z; our car faces +Z -> rotate by PI
       tq.multiply(T.q2.setFromAxisAngle(T.Y, Math.PI));
-      tq.multiply(T.q2.setFromAxisAngle(T.X, this.mode === 'cockpit' ? -0.06 : -0.03));
+      tq.multiply(T.q2.setFromAxisAngle(T.X, (this.mode === 'cockpit' ? -0.06 : -0.03) - F.pitch * 0.8));
       if (!this.init) { this.headQ.copy(tq); this.init = true; }
-      this.headQ.slerp(tq, 1 - Math.exp(-dt * 25));
+      this.headQ.slerp(tq, 1 - Math.exp(-dt * (F.held ? 30 : 25)));
       cam.quaternion.copy(this.headQ);
       targetFov = this.mode === 'cockpit' ? 70 + clamp(v / 80, 0, 1) * 6 : 66 + clamp(v / 70, 0, 1) * 12;
     } else {

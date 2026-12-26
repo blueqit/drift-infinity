@@ -303,9 +303,10 @@ export class Vehicle {
     }
     const rpm = (this.omegaE * 30) / Math.PI;
     // turbo spool
-    const spoolT = this.p.turbo ? clamp((rpm - 0.28 * p.redline) / (0.36 * p.redline), 0, 1) * throttle : 0;
+    const lag = p.turboLag || 1; // a bigger turbo spools later and slower
+    const spoolT = this.p.turbo ? clamp((rpm - 0.28 * lag * p.redline) / (0.36 * lag * p.redline), 0, 1) * throttle : 0;
     const prevBoost = this.boost;
-    this.boost += (spoolT - this.boost) * dt * (spoolT > this.boost ? 2.2 : 6);
+    this.boost += (spoolT - this.boost) * dt * (spoolT > this.boost ? 2.2 / lag : 6);
     if (prevBoost > 0.55 && throttle < 0.15 && this.blowoff <= 0) this.blowoff = prevBoost;
     else this.blowoff = Math.max(0, this.blowoff - dt * 3);
     // TCS
@@ -314,7 +315,8 @@ export class Vehicle {
     if (rpm > p.limiter) this.limiterCut = 0.06;
     if (this.limiterCut > 0) { this.limiterCut -= dt; thr = 0; }
     if (opts.tcs || opts.esc) thr *= this.tcs;
-    const boostMul = this.p.turbo ? 0.74 + 0.26 * this.boost : 1;
+    const tg = p.turboGain ?? 0.26;
+    const boostMul = this.p.turbo ? (1 - tg + tg * this.boost) * (1 + (p.turboAdd || 0) * this.boost) : 1;
     let Te = thr * this.torqueAt(rpm) * boostMul * p.power - (1 - thr) * (p.engineBrake * rpm * 0.5 + 18);
     // idle controller
     if (rpm < p.idleRpm) Te += (p.idleRpm - rpm) * 0.6;
@@ -643,6 +645,8 @@ export class Vehicle {
     const pts = p.bodyPoints || Vehicle.BODY_POINTS;
     const wp = [0, 0, 0], r = [0, 0, 0], n = [0, 0, 0];
     let maxImp = 0;
+    this.contacts = this.contacts || [];
+    this.contacts.length = 0;
     this._cg = this._cg || {};
     this._near = this._near || [];
     const g = this._cg;
@@ -658,23 +662,38 @@ export class Vehicle {
       const pen = g.h - wp[1];
       if (pen > 0) {
         n[0] = g.nx; n[1] = g.ny; n[2] = g.nz;
+        if (this.contacts.length < 8 && (k < 4 || k >= 8)) {
+          const vp = cross(w, r, this._vp || (this._vp = [0, 0, 0]));
+          const sl = Math.hypot(vp[0] + vel[0], vp[2] + vel[2]);
+          if (sl > 5) this.contacts.push({ x: wp[0], y: g.h + 0.02, z: wp[2], nx: g.nx, nz: g.nz, slide: sl, imp: 0, kind: 'ground' });
+        }
         const imp = this.applyImpulse(r, n, 0.05, 0.5);
         pos[1] += Math.min(pen, 0.05) * 0.5;
         maxImp = Math.max(maxImp, imp);
       }
       if (k >= 4 && k < 8) continue;
-      // --- guardrails ---
+      // --- road-edge limits: guardrails where the road has them, an invisible
+      // wall (marked by delineator posts) everywhere else: the car stays on the road ---
       const lat = g.lateral;
-      const side = Math.sign(lat);
+      const side = Math.sign(lat) || 1;
       const RAIL = W.railOffset || 7.75;
-      if (Math.abs(lat) > RAIL - 0.08 && Math.abs(lat) < RAIL + 1.2 && W.railAt && W.railAt(g.f, side)) {
+      const rail = W.railAt ? W.railAt(g.f, side) : false;
+      const lim = rail ? RAIL - 0.08 : (W.wallOffset || 0);
+      if (lim > 0 && Math.abs(lat) > lim && W.road && g.dist < lim + 40) {
         const fr = W.road.frameAt(g.f, this._fr || (this._fr = {}));
-        if (wp[1] < fr.y + 1.2) {
+        if (!rail || wp[1] < fr.y + 1.2) {
           n[0] = -side * fr.rx; n[1] = 0; n[2] = -side * fr.rz;
-          const pen2 = Math.abs(lat) - (RAIL - 0.08);
-          const imp = this.applyImpulse(r, n, 0.25, 0.35);
-          pos[0] += n[0] * pen2 * 0.6; pos[2] += n[2] * pen2 * 0.6;
+          const pen2 = Math.abs(lat) - lim;
+          // sliding speed along the barrier at this point (sparks / scrape sound)
+          const vp = cross(w, r, this._vp || (this._vp = [0, 0, 0]));
+          const vx = vp[0] + vel[0], vy = vp[1] + vel[1], vz = vp[2] + vel[2];
+          const vn = vx * n[0] + vz * n[2];
+          const slide = Math.hypot(vx - vn * n[0], vy, vz - vn * n[2]);
+          const imp = this.applyImpulse(r, n, rail ? 0.25 : 0.2, rail ? 0.35 : 0.22);
+          const push = Math.min(pen2, 0.5) * 0.6;
+          pos[0] += n[0] * push; pos[2] += n[2] * push;
           maxImp = Math.max(maxImp, imp);
+          if (this.contacts.length < 8) this.contacts.push({ x: wp[0] + n[0] * 0.02, y: wp[1], z: wp[2] + n[2] * 0.02, nx: n[0], nz: n[2], slide, imp, kind: rail ? 'rail' : 'wall' });
         }
       }
     }

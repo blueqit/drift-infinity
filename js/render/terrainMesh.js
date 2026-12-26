@@ -12,7 +12,7 @@ export const TILE = 160;
 const CARVE = EDGE + VERGE;
 
 export class TerrainManager {
-  constructor(scene, world, mats) {
+  constructor(scene, world, mats, shared = {}) {
     this.scene = scene;
     this.world = world;
     this.tiles = new Map();
@@ -23,10 +23,13 @@ export class TerrainManager {
     this.treeDensity = 1;
     this.shadows = true;
     this.mats = mats;
-    this.treeGeos = makeTreeGeometries();
-    this.under = makeUnderstorey();
-    this.rockGeo = makeRockGeometry();
+    this.treeGeos = shared.treeGeos || makeTreeGeometries();
+    this.under = shared.under || makeUnderstorey();
+    this.rockGeo = shared.rockGeo || makeRockGeometry();
     this.treeHQ = 280; this.understorey = true;
+    this.lqDist = 0; this.macroDist = 520;
+    this.rdCache = new Map();
+    this.impostors = null; // set by the game (TreeImpostors)
     this.indexCache = new Map();
     this.material = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }), {
       worldVarying: true, tex: true,
@@ -105,6 +108,8 @@ export class TerrainManager {
 
   setQuality(q) {
     this.treeHQ = q.treeHQ ?? 280;
+    this.lqDist = q.lqDist ?? 0;
+    this.macroDist = q.macroDist ?? 520;
     this.understorey = q.understorey ?? true;
     this.drawDist = q.drawDist;
     this.treeDist = q.treeDist;
@@ -120,58 +125,131 @@ export class TerrainManager {
     return lite ? 12 : 16;
   }
 
-  // Build or refresh the tile set around (cx, cz). Returns true if all done.
-  update(cx, cz, budgetMs, force = false) {
+  // Distance from a tile (square x0,z0,size) to the nearest road sample, capped
+  // at 400 m. The car can never leave the road (road-edge walls), so terrain far
+  // from the road is only scenery: it gets coarser meshes and impostor trees.
+  roadDist(x0, z0, size) {
+    const road = this.world.road, key = x0 + ',' + z0 + ',' + size;
+    const c = this.rdCache.get(key);
+    if (c && (c.d < 400 || c.n === road.nReady)) return c.d;
+    const R = 400;
+    const cand = road.samplesNear(x0 + size / 2, z0 + size / 2, size * 0.71 + R, this._rdTmp || (this._rdTmp = []));
+    let best = R;
+    for (let k = 0; k < cand.length; k += 3) {
+      const i = cand[k];
+      if (i >= road.nReady || i < road.b) continue;
+      const x = road.x[i - road.b], z = road.z[i - road.b];
+      const dx = Math.max(x0 - x, 0, x - (x0 + size)), dz = Math.max(z0 - z, 0, z - (z0 + size));
+      const d = Math.hypot(dx, dz);
+      if (d < best) best = d;
+    }
+    cand.length = 0;
+    this.rdCache.set(key, { d: best, n: road.nReady, x0, z0, s: size });
+    return best;
+  }
+
+  // vegetation band for a tile at camera distance d: hq (textured trees),
+  // lq (low-poly trees, Low preset only), imp (impostor quads) or none
+  bandFor(d) {
+    if (d >= this.treeDist) return 'none';
+    if (d < this.treeHQ) return 'hq';
+    if (d < this.lqDist) return 'lq';
+    return 'imp';
+  }
+
+  // Build or refresh the tile set around (cx, cz). Tiles nearer than macroDist
+  // are 160 m; beyond it 2x2 tiles merge into one 320 m macro tile (one draw
+  // call, one impostor batch). Work is time-sliced (budgetMs per call) and
+  // ordered nearest-first with tiles ahead of the car (dirX, dirZ) preferred.
+  // Returns true when everything wanted is built.
+  update(cx, cz, budgetMs, force = false, dirX = 0, dirZ = 0) {
     const D = this.drawDist;
-    const r = Math.ceil(D / TILE) + 1;
-    const tx0 = Math.floor(cx / TILE), tz0 = Math.floor(cz / TILE);
-    const want = new Map();
-    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
-      const tx = tx0 + i, tz = tz0 + j;
-      const mx = (tx + 0.5) * TILE, mz = (tz + 0.5) * TILE;
-      const d = Math.max(0, Math.hypot(mx - cx, mz - cz) - TILE * 0.7);
-      if (d > D) continue;
-      want.set(tx + ',' + tz, { tx, tz, lod: this.lodFor(d), d, trees: d < this.treeDist, hq: d < this.treeHQ });
+    const near = Math.min(this.macroDist, D * 0.7);
+    const M = TILE * 2;
+    const R = Math.ceil(D / M) + 1;
+    const mx0 = Math.floor(cx / M), mz0 = Math.floor(cz / M);
+    const want = this._want || (this._want = new Map());
+    want.clear();
+    const add = (tx, tz, size, d) => {
+      const x0 = tx * TILE, z0 = tz * TILE;
+      const rd = this.roadDist(x0, z0, size);
+      let lod = this.lodFor(d) * (size / TILE);
+      if (rd > 220) lod = Math.max(8, lod / 4); else if (rd > 70) lod = Math.max(8, lod / 2);
+      lod = Math.min(lod, 64);
+      const k = (size > TILE ? 'M' : '') + tx + ',' + tz;
+      // prefer tiles ahead of the car
+      const mx = x0 + size / 2 - cx, mz = z0 + size / 2 - cz, ml = Math.hypot(mx, mz) || 1;
+      const ahead = (mx * dirX + mz * dirZ) / ml;
+      want.set(k, { k, tx, tz, size, lod, d, rd, band: this.bandFor(d), pr: d * (1 - 0.35 * ahead) });
+    };
+    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+      const mx = mx0 + i, mz = mz0 + j;
+      const dM = Math.max(0, Math.hypot((mx + 0.5) * M - cx, (mz + 0.5) * M - cz) - M * 0.71);
+      if (dM > D) continue;
+      if (dM > near) { add(mx * 2, mz * 2, M, dM); continue; }
+      for (let q = 0; q < 4; q++) {
+        const tx = mx * 2 + (q & 1), tz = mz * 2 + (q >> 1);
+        const d = Math.max(0, Math.hypot((tx + 0.5) * TILE - cx, (tz + 0.5) * TILE - cz) - TILE * 0.71);
+        if (d > D) continue;
+        add(tx, tz, TILE, d);
+      }
     }
-    // drop far tiles
+    // drop tiles no longer wanted (a macro tile stays until its children are
+    // built and vice versa, so no holes open while streaming)
     for (const [k, t] of this.tiles) {
-      if (!want.has(k)) { this.disposeTile(t); this.tiles.delete(k); }
+      if (want.has(k)) continue;
+      if (!this.coveredByBuilt(t, want)) continue;
+      this.disposeTile(t); this.tiles.delete(k);
     }
-    // queue builds / LOD changes, nearest first
+    if (this.rdCache.size > 4000) { for (const k of this.rdCache.keys()) { this.rdCache.delete(k); if (this.rdCache.size < 2000) break; } }
+    // queue builds: new tiles / LOD changes (full) or a new vegetation band (veg only)
     const todo = [];
-    for (const [k, w] of want) {
-      const t = this.tiles.get(k);
-      if (!t || t.lod !== w.lod || t.dirty || (w.trees && !t.trees) || (w.trees && w.hq !== t.hq)) todo.push(w);
+    for (const w of want.values()) {
+      const t = this.tiles.get(w.k);
+      if (!t || t.lod !== w.lod || t.dirty) { w.job = 'full'; todo.push(w); } else if (t.band !== w.band) { w.job = 'veg'; todo.push(w); }
     }
-    todo.sort((a, b) => a.d - b.d);
+    todo.sort((a, b) => a.pr - b.pr);
     this.queue = todo;
-    // work under budget
     const t0 = performance.now();
     while (performance.now() - t0 < budgetMs || force) {
       if (!this.active) {
         const w = this.queue.shift();
         if (!w) break;
-        this.active = { w, gen: this.buildTile(w) };
+        const old = this.tiles.get(w.k);
+        this.active = { w, gen: w.job === 'veg' && old ? this.rebuildVeg(old, w) : this.buildTile(w) };
       }
       const res = this.active.gen.next();
       if (res.done) {
         const w = this.active.w;
-        const k = w.tx + ',' + w.tz;
-        const old = this.tiles.get(k);
-        if (old) this.disposeTile(old);
-        if (res.value) this.tiles.set(k, res.value);
+        const old = this.tiles.get(w.k);
+        if (res.value && res.value !== old) { if (old) this.disposeTile(old); this.tiles.set(w.k, res.value); }
         this.active = null;
       }
     }
     return !this.active && this.queue.length === 0;
   }
 
+  // is the area of tile t (no longer wanted) fully covered by built wanted tiles?
+  coveredByBuilt(t, want) {
+    if (t.size > TILE) {
+      // macro -> its four children (or the macro is simply out of range)
+      let need = 0, have = 0;
+      for (let q = 0; q < 4; q++) { const k = (t.tx + (q & 1)) + ',' + (t.tz + (q >> 1)); if (want.has(k)) { need++; if (this.tiles.has(k)) have++; } }
+      return have === need;
+    }
+    const mk = 'M' + (t.tx - (((t.tx % 2) + 2) % 2)) + ',' + (t.tz - (((t.tz % 2) + 2) % 2));
+    if (want.has(mk)) return this.tiles.has(mk);
+    return true;
+  }
+
   markDirtyNear(x0, z0, x1, z1) {
     for (const t of this.tiles.values()) {
-      const bx = t.tx * TILE, bz = t.tz * TILE;
-      if (bx + TILE + 160 < x0 || bx - 160 > x1 || bz + TILE + 160 < z0 || bz - 160 > z1) continue;
+      const bx = t.tx * TILE, bz = t.tz * TILE, S = t.size || TILE;
+      if (bx + S + 160 < x0 || bx - 160 > x1 || bz + S + 160 < z0 || bz - 160 > z1) continue;
       t.dirty = true;
     }
+    // road distances near the new road are stale
+    for (const [k, c] of this.rdCache) if (c.d < 400 && c.x0 !== undefined && !(c.x0 + c.s + 420 < x0 || c.x0 - 420 > x1 || c.z0 + c.s + 420 < z0 || c.z0 - 420 > z1)) this.rdCache.delete(k);
   }
 
   getIndex(res) {
@@ -208,11 +286,12 @@ export class TerrainManager {
 
   *buildTile(w) {
     const world = this.world, road = world.road, terrain = world.terrain;
-    const res = w.lod, n = res + 1, step = TILE / res;
+    const SZ = w.size || TILE;
+    const res = w.lod, n = res + 1, step = SZ / res;
     const x0 = w.tx * TILE, z0 = w.tz * TILE;
-    // gather road samples near this tile
+    // gather road samples near this tile (none needed when the road is far away)
     const margin = 150;
-    const cand = road.samplesNear(x0 + TILE / 2, z0 + TILE / 2, TILE * 0.71 + margin, []).filter((i) => i < road.nReady - 1);
+    const cand = w.rd > 145 ? [] : road.samplesNear(x0 + SZ / 2, z0 + SZ / 2, SZ * 0.71 + margin, []).filter((i) => i < road.nReady - 1 && i >= road.b);
     cand.sort((a, b) => a - b);
     // grid with 1-cell border for normals
     const gn = n + 2;
@@ -306,82 +385,111 @@ export class TerrainManager {
     geo.setAttribute('aMisc', new THREE.BufferAttribute(misc, 3));
     geo.setAttribute('aMisc2', new THREE.BufferAttribute(misc2, 3));
     geo.setIndex(new THREE.BufferAttribute(vcount < 65535 ? Uint16Array.from(index.array) : index.array.slice(), 1));
-    geo.boundingBox = new THREE.Box3(new THREE.Vector3(0, minY - skirt, 0), new THREE.Vector3(TILE, maxY, TILE));
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(TILE / 2, (minY + maxY) / 2, TILE / 2), Math.hypot(TILE / 2, TILE / 2, (maxY - minY) / 2 + skirt));
+    geo.boundingBox = new THREE.Box3(new THREE.Vector3(0, minY - skirt, 0), new THREE.Vector3(SZ, maxY, SZ));
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(SZ / 2, (minY + maxY) / 2, SZ / 2), Math.hypot(SZ / 2, SZ / 2, (maxY - minY) / 2 + skirt));
     const mesh = new THREE.Mesh(geo, this.material);
     mesh.position.set(x0, 0, z0);
     mesh.receiveShadow = this.shadows;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     this.scene.add(mesh);
-    const tile = { tx: w.tx, tz: w.tz, lod: res, mesh, objs: [], trees: false, hq: !!w.hq, key: 'tile' + w.tx + ',' + w.tz };
+    const tile = { tx: w.tx, tz: w.tz, size: SZ, lod: res, mesh, objs: [], band: 'none', key: 'tile' + w.k, grid: { H, RD, BW, gn, step, x0, z0 } };
     mesh.layers.enable(2); // terrain layer (grass height map)
+    // only far macro tiles render on their own; near tiles are seen in the shadow
+    // pass only when the shadow box reaches them (no shadow casting off-road)
     yield;
     // vegetation
-    if (w.trees) {
-      this.scatter(tile, H, RD, BW, gn, step, x0, z0, w.hq);
-      tile.trees = true;
-    }
+    if (w.band !== 'none') { yield* this.scatter(tile, w.band); }
+    tile.band = w.band;
     return tile;
   }
 
-  scatter(tile, H, RD, BW, gn, step, x0, z0, hq) {
+  // vegetation only (band changed): the terrain mesh stays
+  *rebuildVeg(tile, w) {
+    for (const o of tile.objs) { this.scene.remove(o); o.dispose && o.dispose(); if (o.userData.ownGeo) o.geometry.dispose(); }
+    tile.objs = [];
+    yield;
+    if (w.band !== 'none') yield* this.scatter(tile, w.band);
+    tile.band = w.band;
+    return tile;
+  }
+
+  // Vegetation for a tile. band: hq (bark + leaf-card trees, understorey, rocks
+  // with shadows), lq (low-poly trees, Low preset near band) or imp (one
+  // impostor batch for every species + big rocks only). No collision: the car
+  // can never reach anything beyond the road-edge walls.
+  *scatter(tile, band) {
+    const { H, RD, BW, gn, step, x0, z0 } = tile.grid;
+    const SZ = tile.size || TILE;
+    const hq = band === 'hq', imp = band === 'imp';
     const world = this.world;
     const seed = world.seed;
-    const r = rng(hash2i(tile.tx, tile.tz, seed) * 4294967296);
+    // per-160 m cell streams so a macro tile places the same trees its children did
+    const per = SPECIES.map(() => []);
+    const rocks = [], bushes = [], ferns = [], imps = [];
+    const tm = world.terrain;
     const cell = 7.0 / Math.sqrt(this.treeDensity);
     const cells = Math.floor(TILE / cell);
-    const per = SPECIES.map(() => []);
-    const rocks = [], bushes = [], ferns = [];
-    const obstacles = [];
-    const tm = world.terrain;
-    const wts = new Float64Array(BIOMES.length);
     const sample = (arr, lx, lz) => {
       const fx = lx / step + 1, fz = lz / step + 1;
-      const i = Math.floor(fx), j = Math.floor(fz);
+      const i = Math.min(Math.floor(fx), gn - 2), j = Math.min(Math.floor(fz), gn - 2);
       const tx = fx - i, tz = fz - j;
       const a = arr[j * gn + i], b = arr[j * gn + i + 1], c = arr[(j + 1) * gn + i], d = arr[(j + 1) * gn + i + 1];
       return lerp(lerp(a, b, tx), lerp(c, d, tx), tz);
     };
-    for (let cj = 0; cj < cells; cj++) for (let ci = 0; ci < cells; ci++) {
-      const lx = (ci + r()) * cell, lz = (cj + r()) * cell;
-      const gx = x0 + lx, gz = z0 + lz;
-      const gi = (Math.round(lz / step) + 1) * gn + Math.round(lx / step) + 1;
-      const b = BW[gi];
-      const B = BIOMES[b];
-      const rd = sample(RD, lx, lz);
-      const h = sample(H, lx, lz);
-      const hx = sample(H, Math.min(lx + step, TILE), lz), hz = sample(H, lx, Math.min(lz + step, TILE));
-      const slope = Math.hypot(hx - h, hz - h) / step;
-      const patch = tm.n2.noise(gx / 140, gz / 140) * 0.5 + 0.5;
-      const rr = r(), rr2 = r(), rr3 = r();
-      if (rd < CARVE + 2.5 || h < 0.4) continue;
-      // rocks
-      if (rr2 < B.rocks * 0.07 * this.treeDensity) {
-        const s = 0.45 + Math.pow(r(), 2) * (b === 1 ? 3.4 : 1.6);
-        rocks.push([gx, h - s * 0.22, gz, s, r() * 6.28]);
-        if (rd < 30 && s > 0.8) obstacles.push({ x: gx, z: gz, r: s * 0.95 });
-        continue;
+    const subs = SZ / TILE;
+    for (let sj = 0; sj < subs; sj++) for (let si = 0; si < subs; si++) {
+      const r = rng(hash2i(tile.tx + si, tile.tz + sj, seed) * 4294967296);
+      const ox = si * TILE, oz = sj * TILE;
+      for (let cj = 0; cj < cells; cj++) for (let ci = 0; ci < cells; ci++) {
+        const lx = ox + (ci + r()) * cell, lz = oz + (cj + r()) * cell;
+        const gx = x0 + lx, gz = z0 + lz;
+        const gi = (Math.min(Math.round(lz / step), gn - 3) + 1) * gn + Math.min(Math.round(lx / step), gn - 3) + 1;
+        const b = BW[gi];
+        const B = BIOMES[b];
+        const rd = sample(RD, lx, lz);
+        const h = sample(H, lx, lz);
+        const hx = sample(H, Math.min(lx + step, SZ), lz), hz = sample(H, lx, Math.min(lz + step, SZ));
+        const slope = Math.hypot(hx - h, hz - h) / step;
+        const patch = tm.n2.noise(gx / 140, gz / 140) * 0.5 + 0.5;
+        const rr = r(), rr2 = r(), rr3 = r();
+        if (rd < CARVE + 2.5 || h < 0.4) continue;
+        // rocks (far tiles keep only the big ones)
+        if (rr2 < B.rocks * 0.07 * this.treeDensity) {
+          const s = 0.45 + Math.pow(r(), 2) * (b === 1 ? 3.4 : 1.6);
+          const ry = r() * 6.28;
+          if (!imp || s > 1.3) rocks.push([gx, h - s * 0.22, gz, s, ry]);
+          continue;
+        }
+        // understorey (HQ tiles only)
+        if (hq && this.understorey && rd > CARVE + 3 && slope < 0.8) {
+          if (rr3 < B.bushes * 0.35) bushes.push([gx + (r() - 0.5) * 3, h - 0.1, gz + (r() - 0.5) * 3, 0.7 + r() * 0.9, r() * 6.28]);
+          if (rr3 > 1 - B.ferns * 0.45) for (let k = 0; k < 3; k++) ferns.push([gx + (r() - 0.5) * 5, h - 0.05, gz + (r() - 0.5) * 5, 0.6 + r() * 0.7, r() * 6.28]);
+        }
+        if (slope > 0.75 || h < 1.2) continue;
+        const dens = B.trees * (0.25 + 1.2 * smoothstep(0.35, 0.75, patch));
+        if (rr > dens * 0.55) continue;
+        if (rd < CARVE + 6 && r() < 0.7) continue;
+        const types = B.treeTypes;
+        let type = types[Math.floor(r() * types.length)];
+        if (b === 1 && h > 95) type = 1; // spruce at the tree line
+        const s = 0.7 + r() * 0.65;
+        const yaw = r() * 6.28;
+        if (imp) {
+          const k = imps.length;
+          const v = 0.8 + 0.4 * ((k * 0.377) % 1);
+          let c = [v, v * (0.95 + 0.1 * ((k * 0.13) % 1)), v * 0.9];
+          if (SPECIES[type].bark && (b === 0 || b === 3) && ((k * 0.731) % 1) < 0.16 && type !== 0 && type !== 1) c = [1.35, 0.85, 0.32];
+          // the HQ trees are squashed per instance; average it
+          imps.push([gx, h - 0.15, gz, s, yaw, b, type, c[0], c[1], c[2]]);
+        } else per[type].push([gx, h - 0.15, gz, s, yaw, b]);
       }
-      // understorey (HQ tiles only)
-      if (hq && this.understorey && rd > CARVE + 3 && slope < 0.8) {
-        if (rr3 < B.bushes * 0.35) bushes.push([gx + (r() - 0.5) * 3, h - 0.1, gz + (r() - 0.5) * 3, 0.7 + r() * 0.9, r() * 6.28]);
-        if (rr3 > 1 - B.ferns * 0.45) for (let k = 0; k < 3; k++) ferns.push([gx + (r() - 0.5) * 5, h - 0.05, gz + (r() - 0.5) * 5, 0.6 + r() * 0.7, r() * 6.28]);
-      }
-      if (slope > 0.75 || h < 1.2) continue;
-      const dens = B.trees * (0.25 + 1.2 * smoothstep(0.35, 0.75, patch));
-      if (rr > dens * 0.55) continue;
-      if (rd < CARVE + 6 && r() < 0.7) continue;
-      const types = B.treeTypes;
-      let type = types[Math.floor(r() * types.length)];
-      if (b === 1 && h > 95) type = 1; // spruce at the tree line
-      const s = 0.7 + r() * 0.65;
-      per[type].push([gx, h - 0.15, gz, s, r() * 6.28, b]);
-      if (rd < 40) obstacles.push({ x: gx, z: gz, r: SPECIES[type].obstacle * s + 0.1 });
+      yield;
     }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
     const M = this.mats;
+    const shadowsHere = this.shadows && hq;
     const inst = (geo, mat, list, opt = {}) => {
       const im = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((t, k) => {
@@ -392,9 +500,9 @@ export class TerrainManager {
         if (opt.tint) { opt.tint(col, t, k); im.setColorAt(k, col); }
       });
       im.position.set(x0, 0, z0);
-      im.castShadow = this.shadows && !opt.noShadow; im.receiveShadow = !!opt.receive;
+      im.castShadow = shadowsHere && !opt.noShadow; im.receiveShadow = !!opt.receive && this.shadows;
       if (opt.depth) im.customDepthMaterial = opt.depth;
-      im.userData.noShadow = !!opt.noShadow;
+      im.userData.noShadow = !!opt.noShadow || !hq;
       im.computeBoundingSphere();
       this.scene.add(im); tile.objs.push(im);
       return im;
@@ -405,6 +513,11 @@ export class TerrainManager {
       // a few autumn-coloured broadleaves in the forest and by the lakes
       if ((t[5] === 0 || t[5] === 3) && ((k * 0.731) % 1) < 0.16) c.setRGB(1.35, 0.85, 0.32);
     };
+    if (imp && imps.length && this.impostors) {
+      const im = this.impostors.makeInstances(imps, x0, z0);
+      im.userData.ownGeo = true;
+      this.scene.add(im); tile.objs.push(im);
+    }
     per.forEach((list, type) => {
       if (!list.length) return;
       if (hq && this.treeGeos.hq[type].leaves) {
@@ -419,33 +532,31 @@ export class TerrainManager {
     if (ferns.length) inst(this.under.fern, M.leaves, ferns, { tint: (c, t, k) => c.setRGB(0.85 + 0.3 * ((k * 0.41) % 1), 1, 0.85), noShadow: true });
     if (rocks.length) {
       const im = new THREE.InstancedMesh(this.rockGeo, M.rock, rocks.length);
+      const e = new THREE.Euler();
       rocks.forEach((t, k) => {
-        p.set(t[0] - x0, t[1], t[2] - z0); q.setFromEuler(new THREE.Euler(t[4] * 0.3, t[4], t[4] * 0.2)); sc.set(t[3], t[3] * 0.8, t[3]);
+        p.set(t[0] - x0, t[1], t[2] - z0); q.setFromEuler(e.set(t[4] * 0.3, t[4], t[4] * 0.2)); sc.set(t[3], t[3] * 0.8, t[3]);
         m4.compose(p, q, sc); im.setMatrixAt(k, m4);
       });
       im.position.set(x0, 0, z0);
-      im.castShadow = this.shadows; im.receiveShadow = true;
+      im.castShadow = shadowsHere; im.receiveShadow = this.shadows && hq;
+      im.userData.noShadow = !hq;
       im.computeBoundingSphere();
       this.scene.add(im); tile.objs.push(im);
-    }
-    if (obstacles.length) {
-      obstacles.bounds = [x0 - 3, z0 - 3, x0 + TILE + 3, z0 + TILE + 3];
-      world.setObstacles(tile.key, obstacles);
     }
   }
 
   disposeTile(t) {
     this.scene.remove(t.mesh);
     t.mesh.geometry.dispose();
-    for (const o of t.objs) { this.scene.remove(o); o.dispose && o.dispose(); }
-    this.world.removeObstacles(t.key);
+    for (const o of t.objs) { this.scene.remove(o); o.dispose && o.dispose(); if (o.userData.ownGeo) o.geometry.dispose(); }
+    t.objs.length = 0; t.grid = null;
   }
 
   setShadows(on) {
     this.shadows = on;
     for (const t of this.tiles.values()) {
       t.mesh.receiveShadow = on;
-      for (const o of t.objs) o.castShadow = on && !o.userData.noShadow;
+      for (const o of t.objs) { o.castShadow = on && !o.userData.noShadow; o.receiveShadow = on && !o.userData.noShadow && !o.userData.ownGeo; }
     }
   }
 

@@ -122,6 +122,7 @@ export class Traffic {
       m.root.visible = !far;
       if (far) continue;
       for (let i = 0; i < 4; i++) m.wheels[i].userData.spin.rotation.x = i % 2 === 0 ? c.angle : -c.angle;
+      m.syncWheels();
       const lit = night > 0.3 || lightsMode > 0 && night > 0.15;
       const M = m.mats;
       M.tail.emissiveIntensity = c.v < c.lastV - 0.02 || c.stopT > 0 ? 8 : lit ? 2.2 : 0.6;

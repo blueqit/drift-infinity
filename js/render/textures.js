@@ -45,20 +45,22 @@ vec4 enc(vec3 albedo, float h){ return vec4(sqrt(clamp(albedo, 0.0, 1.0)), clamp
 const GEN = {
   asphalt: /* glsl */ `void main(){
     vec2 uv = vUv;
+    // weathered asphalt: dark binder with fine, low-contrast aggregate (reads
+    // as a smooth road surface at driving distance, not as loose gravel)
     float big = pfbm(uv, 4.0, 4);
-    vec3 st = pworley(uv, 56.0);
-    float stone = smoothstep(0.42, 0.3, st.x);
-    vec3 st2 = pworley(uv + 0.37, 110.0);
-    float stone2 = smoothstep(0.36, 0.22, st2.x);
+    vec3 st = pworley(uv, 72.0);
+    float stone = smoothstep(0.36, 0.24, st.x);
+    vec3 st2 = pworley(uv + 0.37, 140.0);
+    float stone2 = smoothstep(0.32, 0.2, st2.x);
     float grain = pnoise(uv * 512.0, 512.0);
-    vec3 binder = vec3(0.055, 0.056, 0.06) * (0.8 + 0.4 * big);
-    vec3 sc = mix(vec3(0.16, 0.16, 0.165), vec3(0.24, 0.22, 0.2), st.z) * (0.75 + 0.5 * h21(vec2(st.z * 91.0, 3.0)));
-    vec3 sc2 = mix(vec3(0.12), vec3(0.2, 0.19, 0.18), st2.z);
-    vec3 col = binder * (0.85 + 0.3 * grain);
-    col = mix(col, sc2, stone2 * 0.8);
-    col = mix(col, sc, stone * 0.9);
+    vec3 binder = vec3(0.085, 0.086, 0.09) * (0.88 + 0.24 * big);
+    vec3 sc = mix(vec3(0.115, 0.115, 0.118), vec3(0.15, 0.14, 0.13), st.z) * (0.88 + 0.24 * h21(vec2(st.z * 91.0, 3.0)));
+    vec3 sc2 = mix(vec3(0.1), vec3(0.13, 0.125, 0.12), st2.z);
+    vec3 col = binder * (0.92 + 0.16 * grain);
+    col = mix(col, sc2, stone2 * 0.6);
+    col = mix(col, sc, stone * 0.7);
     // rare bright quartz specks
-    col += step(0.985, h21(floor(uv * 300.0))) * 0.12;
+    col += step(0.992, h21(floor(uv * 300.0))) * 0.06;
     float h = 0.35 + 0.35 * stone * (1.0 - st.x) + 0.2 * stone2 + 0.1 * grain;
     gl_FragColor = enc(col, h);
   }`,
@@ -274,6 +276,13 @@ void main(){
   gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
 }`;
 
+// shipped photo-texture sets -> packed formats (see build())
+const BLIT_A = `precision highp float; varying vec2 vUv; uniform sampler2D tA, tD;
+void main(){ gl_FragColor = vec4(texture2D(tA, vUv).rgb, texture2D(tD, vUv).b); }`;
+const BLIT_N = `precision highp float; varying vec2 vUv; uniform sampler2D tD, tR;
+void main(){ vec2 xy = texture2D(tD, vUv).rg * 2.0 - 1.0; vec3 n = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
+  gl_FragColor = vec4(normalize(n) * 0.5 + 0.5, texture2D(tR, vUv).r); }`;
+
 export class TextureFactory {
   constructor(renderer) {
     this.renderer = renderer;
@@ -284,6 +293,7 @@ export class TextureFactory {
     this.scene.add(this.quad);
     this.aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
     this.tex = {};
+    this.photo = {};
   }
 
   target(size) {
@@ -312,24 +322,61 @@ export class TextureFactory {
     return rt;
   }
 
-  // generate everything; onProgress(0..1) is awaited between textures
-  async build(size, onProgress) {
-    const S = size, list = [
+  // generate everything; onProgress(0..1) is awaited between textures.
+  // opts.photo (256 | 512 | 0): load the shipped MapSynth texture sets
+  // (tex/<size>/<slot>_{a,d}.webp + _r.jpg) into the same packed format as the
+  // procedural ones (rgb = gamma-2 albedo, a = height; normal rgb + roughness
+  // in alpha), so shaders do not change and no extra samplers are used. A slot
+  // whose files fail to load keeps its procedural texture.
+  async build(size, onProgress, opts = {}) {
+    const S = size, photo = opts.photo ?? 512;
+    const PHOTO = photo ? ['grass', 'forest', 'dirt', 'gravel', 'rock', 'sand', 'bark'] : [];
+    const photos = photo ? this.fetchPhotos(PHOTO, photo) : null;
+    const list = [
       ['asphalt', S, 6], ['dirt', S, 4], ['gravel', S >> 1, 5], ['grass', S, 0], ['forest', S, 0], ['rock', S, 4],
       ['sand', S >> 1, 0], ['snow', S >> 1, 0], ['bark', S >> 1, 3], ['birch', S >> 1, 2], ['leaves', S, -1],
     ];
     let k = 0;
+    const loaded = photos ? await photos : {};
     for (const [name, sz, normal] of list) {
-      const rt = this.run(LIB + GEN[name === 'birch' ? 'bark' : name], sz, { uBirch: { value: name === 'birch' ? 1 : 0 } });
-      this.tex[name] = rt.texture;
-      if (normal > 0) {
-        const nrt = this.run(NORMAL, sz, { tSrc: { value: rt.texture }, uTexel: { value: new THREE.Vector2(1 / sz, 1 / sz) }, uStrength: { value: normal } });
-        this.tex[name + 'N'] = nrt.texture;
+      if (loaded[name]) {
+        const L = loaded[name];
+        this.tex[name] = this.run(BLIT_A, L.size, { tA: { value: L.a }, tD: { value: L.d } }).texture;
+        if (normal > 0) this.tex[name + 'N'] = this.run(BLIT_N, L.size, { tD: { value: L.d }, tR: { value: L.r } }).texture;
+        L.a.dispose(); L.d.dispose(); L.r.dispose();
+        this.photo[name] = L.size;
+      } else {
+        const rt = this.run(LIB + GEN[name === 'birch' ? 'bark' : name], sz, { uBirch: { value: name === 'birch' ? 1 : 0 } });
+        this.tex[name] = rt.texture;
+        if (normal > 0) {
+          const nrt = this.run(NORMAL, sz, { tSrc: { value: rt.texture }, uTexel: { value: new THREE.Vector2(1 / sz, 1 / sz) }, uStrength: { value: normal } });
+          this.tex[name + 'N'] = nrt.texture;
+        }
+        if (name === 'leaves') { rt.texture.wrapS = rt.texture.wrapT = THREE.ClampToEdgeWrapping; }
       }
-      if (name === 'leaves') { rt.texture.wrapS = rt.texture.wrapT = THREE.ClampToEdgeWrapping; }
       k++;
       if (onProgress) await onProgress(k / list.length);
     }
     return this.tex;
+  }
+
+  // loads every set in parallel; resolves to {slot: {a, d, r, size}} for the sets that loaded
+  async fetchPhotos(slots, size) {
+    this.photo = {};
+    const base = new URL('../../tex/' + size + '/', import.meta.url).href;
+    const img = (u) => new Promise((res, rej) => {
+      const im = new Image(); im.decoding = 'async';
+      im.onload = () => res(im); im.onerror = () => rej(new Error('texture ' + u));
+      im.src = u;
+    });
+    const tx = (im) => { const t = new THREE.Texture(im); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+    const out = {};
+    await Promise.all(slots.map(async (s) => {
+      try {
+        const [a, d, r] = await Promise.all([img(base + s + '_a.webp'), img(base + s + '_d.webp'), img(base + s + '_r.jpg')]);
+        out[s] = { a: tx(a), d: tx(d), r: tx(r), size: a.naturalWidth };
+      } catch (e) { /* keep procedural */ }
+    }));
+    return out;
   }
 }

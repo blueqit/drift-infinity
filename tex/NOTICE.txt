@@ -1,0 +1,9 @@
+Textures in this folder (tex/256, tex/512) were generated with MapSynth
+https://github.com/xirtus/Matsynth (Mozilla Public License 2.0, (c) xirtus and contributors),
+then packed for Infinity Drift by tools/make_textures.py:
+  *_a.webp  albedo (gamma-2 encoded, mean colour calibrated to the game palette)
+  *_d.webp  R,G = OpenGL tangent-space normal xy, B = height
+  *_r.jpg   roughness
+Sets used: grass_ground (grass), forest_leaves_03 (forest), red_dirt_mud_01 (dirt),
+gravel_stones (gravel), rock_wall_08 (rock), coast_sand_01 (sand), pine_bark (bark).
+MPL-2.0 text: https://www.mozilla.org/MPL/2.0/

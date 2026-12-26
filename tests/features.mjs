@@ -12,6 +12,7 @@ p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
 await p.addInitScript(() => { if (!localStorage.getItem('driftinf.settings.v1')) localStorage.setItem('driftinf.settings.v1', JSON.stringify({ v: 2, preset: 'custom', autoQuality: false, seed: 31337, timeOfDay: 'night', lang: 'en', gfx: { grass: 0, cloudQ: 1, reflections: false, texSize: 512, treeHQ: 0, understorey: false, resScale: 0.5, drawDist: 500, treeDist: 200, treeDensity: 0.4, shadows: false, shadowRes: 1024, post: false, bloom: false, ssao: false, msaa: 0, particles: 50, mirrors: false, physicsHz: 120, detail: 0.6 } })); });
 const res = {};
 const ok = (k, v) => { res[k] = v; console.log((v ? 'PASS ' : 'FAIL ') + k); };
+await p.addInitScript(() => { localStorage.setItem('driftinf.install.v1', 'dismissed'); }); // first-launch install guide must not cover the menu
 await p.goto('http://localhost:8080/drift-infinity/');
 await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 90000, polling: 500 });
 // language toggle via click, persisted
@@ -115,8 +116,10 @@ await p.keyboard.down('KeyH');
 ok('horn sounds while held', await p.evaluate(() => { const g = window.__game; g.fastForward(0.05); return g.sys.horn && g.audio.hornG && g.audio.hornG.gain.value >= 0; }));
 await p.keyboard.up('KeyH');
 // forced weather affects grip; snow lowers it a lot
-const wx = await p.evaluate(() => { const g = window.__game; g.settings.weather = 'snow'; g.applyWeather(); g.fastForward(1); const snowGrip = g.world.surfGrip[0]; g.settings.weather = 'clear'; g.applyWeather(); g.fastForward(1); return { snowGrip, state: g.weather.state }; });
-ok('weather forced snow -> low grip ' + JSON.stringify(wx), wx.snowGrip < 0.6);
+// v4 weather changes gradually (clouds build, then snow falls and settles over ~1-2 min),
+// so the grip effect is checked on an instant switch and the ramp after a gradual one
+const wx = await p.evaluate(() => { const g = window.__game; g.settings.weather = 'snow'; g.applyWeather(); g.fastForward(1); const early = g.world.surfGrip[0]; g.applyWeather(true); g.fastForward(1); const snowGrip = g.world.surfGrip[0]; g.settings.weather = 'clear'; g.applyWeather(true); g.fastForward(1); return { early: +early.toFixed(2), snowGrip: +snowGrip.toFixed(2), clearGrip: +g.world.surfGrip[0].toFixed(2), state: g.weather.state }; });
+ok('weather forced snow -> low grip ' + JSON.stringify(wx), wx.snowGrip < 0.6 && wx.clearGrip > 0.9 && wx.state === 'clear');
 // photo mode
 await p.keyboard.press('KeyF'); await p.evaluate(() => window.__game.fastForward(0.05));
 ok('photo mode enter', await p.evaluate(() => window.__game.state === 'photo' && document.getElementById('photo').classList.contains('show') && document.getElementById('hud').classList.contains('hidden')));

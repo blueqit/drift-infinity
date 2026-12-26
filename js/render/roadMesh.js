@@ -3,7 +3,7 @@
 // posts, fences, village houses and edge pebbles, streamed around the car.
 import * as THREE from '../../vendor/three.module.min.js';
 import { patchMaterial, BUMP_GLSL, mergeGeometries, prep } from './shaders.js';
-import { Road, DS, HALF_W, SHOULDER, EDGE, VERGE, RAIL_OFF } from '../world/road.js';
+import { Road, DS, HALF_W, SHOULDER, EDGE, VERGE, RAIL_OFF, WALL_OFF } from '../world/road.js';
 import { BIOMES } from '../world/terrain.js';
 import { hash2i, rng, clamp, lerp } from '../util.js';
 import { makePoleGeometry, makeDelineatorGeometry, makeStreetLightGeometry, makeLampHeadGeometry, makeSignPostGeometry, makeFenceGeometry, makeHouseGeometry, makePebbleGeometry } from './props.js';
@@ -138,8 +138,8 @@ export class RoadManager {
         float n = fbm3(p * vec2(0.35, 0.18));
         float dirtK = smoothstep(0.35, 0.65, vDirt);
         // ---- asphalt ----
-        vec4 asp = texAR(tAsphalt, p, 0.34, 0.11, 0.04);
-        vec3 asph = asp.rgb * 1.35 * (0.9 + 0.2 * n);
+        vec4 asp = texAR(tAsphalt, p, 0.34, 0.19, 0.04);
+        vec3 asph = asp.rgb * 1.15 * (0.92 + 0.16 * n);
         float patchM = smoothstep(0.6, 0.63, fbm3(p * vec2(0.09, 0.025) + 3.0));
         asph = mix(asph, asph * 0.72 + 0.004, patchM);
         float crackN = abs(fbm3(p * vec2(0.6, 0.15) + 9.0) - 0.5);
@@ -193,6 +193,7 @@ export class RoadManager {
       roughFrag: `
         roughnessFactor = mix(0.82, 0.6, rPaint);
         roughnessFactor = mix(roughnessFactor, 0.92, rDirt);
+        roughnessFactor = mix(roughnessFactor, mix(0.7, 0.98, texture2D(tGravelN, p * 0.55).a), rShoulder * (1.0 - rDirt) * (1.0 - rKerb));
         roughnessFactor = mix(roughnessFactor, 0.6, rKerb);
         roughnessFactor = mix(roughnessFactor, mix(0.22, 0.5, rDirt), rWet);
         roughnessFactor = mix(roughnessFactor, 0.03, rPud);
@@ -341,7 +342,7 @@ export class RoadManager {
       const flags = side < 0 ? road.railL : road.railR;
       let start = -1;
       for (let i = i0; i <= i1 + 1; i++) {
-        const on = i <= i1 && flags[i];
+        const on = i <= i1 && flags[(i) - road.b];
         if (on && start < 0) start = i;
         if ((!on || i === i1) && start >= 0) {
           const end = on ? i : i - 1;
@@ -395,10 +396,11 @@ export class RoadManager {
       const s = i * DS;
       const track = road.dirt[(i) - road.b] > 0.5;
       // delineator posts every ~26 m where there is no rail (not on desert tracks)
-      if (i % 13 === 0 && !track) {
+      // (they mark the invisible road-edge wall; desert tracks get plain marker posts)
+      if (i % 13 === 0) {
         for (const side of [-1, 1]) {
           const rail = side < 0 ? road.railL[(i) - road.b] : road.railR[(i) - road.b];
-          if (!rail) { place(parts, this.delin.plain, i, side * (EDGE + 0.35)); place(retro, this.delin.retro, i, side * (EDGE + 0.35), side > 0 ? 0 : Math.PI); }
+          if (!rail) { place(parts, this.delin.plain, i, side * (WALL_OFF + 0.12)); if (!track) place(retro, this.delin.retro, i, side * (WALL_OFF + 0.12), side > 0 ? 0 : Math.PI); }
         }
       }
       // curve warning ~140 m before a tight bend
@@ -434,7 +436,7 @@ export class RoadManager {
         }
         const [en2, fa2] = this.placeName(b, i);
         lines.push({ fa: fa2, en: en2, km: null });
-        lines.push({ fa: 'دریفت بی‌نهایت · کیلومتر ' + faDigits(Math.round(s / 1000)), en: `Drift ∞ · km ${Math.round(s / 1000)}`, km: null });
+        lines.push({ fa: 'دریفت بی‌نهایت · کیلومتر ' + faDigits(Math.round(s / 1000)), en: `Infinity Drift · km ${Math.round(s / 1000)}`, km: null });
         distSigns.push({ i, lines });
       }
       // meadows / lakes: lamp posts, fences, village houses
@@ -489,18 +491,17 @@ export class RoadManager {
       this.scene.add(m); group.objs.push(m);
       return m;
     };
-    addMesh(parts, this.mats.plain, true);
+    // every plain-material item of the chunk (delineators, posts, houses,
+    // fences, sign posts) goes into ONE mesh: one draw call per chunk
+    const plainAll = parts.concat(posts);
     addMesh(retro, this.mats.retro, false);
-    addMesh(posts, this.mats.plain, true);
     addMesh(lamps, this.mats.lampGlow, false);
     if (signs.length) addMesh(signs, this.signMat, true);
     for (const ds of distSigns) {
       const tex = drawDistanceSign(ds.lines);
       const mat = signMaterial(tex);
       group.disposables.push(tex, mat);
-      const pp = [];
-      place(pp, this.postGeo.dist, ds.i, signLat + 1.2, Math.PI);
-      addMesh(pp, this.mats.plain, true);
+      place(plainAll, this.postGeo.dist, ds.i, signLat + 1.2, Math.PI);
       const fg = [];
       face(fg, ds.i, signLat + 1.2, 3.2, 1.6, 1.8, -1);
       addMesh(fg, mat, true);
@@ -517,7 +518,8 @@ export class RoadManager {
       m.position.set(ox, 0, oz); m.matrixAutoUpdate = false; m.updateMatrix(); m.renderOrder = 2;
       this.scene.add(m); group.objs.push(m);
     }
-    addMesh(buildings, this.mats.plain, true);
+    for (const b of buildings) plainAll.push(b);
+    addMesh(plainAll, this.mats.plain, true);
     // loose pebbles / gravel on the road edges (detail presets)
     if (this.detail) {
       const n = 160;

@@ -19,6 +19,7 @@ await p.addInitScript(() => { if (!localStorage.getItem('driftinf.settings.v1'))
 const res = [];
 const ok = (n, c, i = '') => { res.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n + (i ? ' ' + i : '')); };
 const t0 = Date.now();
+await p.addInitScript(() => { localStorage.setItem('driftinf.install.v1', 'dismissed'); }); // first-launch install guide must not cover the menu
 await p.goto(url);
 await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 110000, polling: 500 });
 ok('menu reached', true, `${Date.now() - t0} ms`);

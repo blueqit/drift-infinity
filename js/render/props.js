@@ -394,6 +394,7 @@ export function makePropMaterials() {
     vertexPars: windPars + ' varying vec2 vBUv;', vertexMain: 'vBUv = uv;' + wind('0.012'), worldVarying: true, tex: true,
     fragPars: 'varying vec2 vBUv;',
     colorFrag: `vec4 bk = texD(${tname}, vBUv); diffuseColor.rgb = bk.rgb * vColor.rgb * 1.15; float barkH = bk.a;` + snowTop,
+    roughFrag: `roughnessFactor = mix(0.8, 0.97, texture2D(${tname}N, vBUv).a);`,
     normalFrag: `normal = nmap(normal, vViewPosition, vBUv, unpackN(texture2D(${tname}N, vBUv), 1.0));`,
   }, 'bark-' + tname);
   const bark = barkOf('tBark'), birch = barkOf('tBirch');

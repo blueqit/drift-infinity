@@ -27,6 +27,15 @@ export const SHOTS = {
   garage_fa: { lang: 'fa', w: 1280, h: 720, wait: 3, js2: "g.ui.openGarage();" },
   garage_en: { lang: 'en', w: 1280, h: 720, wait: 3, js2: "g.ui.openGarage();", settings: { vehicle: 'rally' } },
   mobile_hud_fa: { ...PHONE, lang: 'fa', mode: 'free', cam: 'chase', hour: 10, weather: 'cloudy', biome: 4, speed: 18, wait: 4, settings: { controls: { touchMode: 'buttons' }, vehicle: 'muscle', traffic: 'off' } },
+  // v4 release set
+  v4_cockpit_supercar_clear: { ...V('supercar'), mode: 'free', cam: 'cockpit', hour: 11.5, weather: 'clear', biome: 4, speed: 14, w: 1280, h: 720, wait: 4 },
+  v4_dawn: { ...V('supercar'), mode: 'free', cam: 'chase', hour: 6.6, weather: 'clear', biome: 3, speed: 14, w: 1280, h: 720, wait: 4, js: 'g.sys.lights = 1;' },
+  v4_sunset: { ...V('supercar'), mode: 'free', cam: 'chase', hour: 17.6, weather: 'clear', biome: 1, speed: 14, w: 1280, h: 720, wait: 4 },
+  v4_night: { ...V('supercar'), mode: 'free', cam: 'chase', hour: 22.5, weather: 'clear', biome: 0, speed: 14, w: 1280, h: 720, wait: 4, js: 'g.sys.lights = 1;' },
+  v4_rain: { ...V('supercar'), mode: 'free', cam: 'chase', hour: 14, weather: 'rain', biome: 0, speed: 12, w: 1280, h: 720, wait: 4, js: 'g.sys.lights = 1;' },
+  v4_snow: { ...V('rally'), mode: 'free', cam: 'chase', hour: 12.5, weather: 'snow', biome: 1, speed: 12, w: 1280, h: 720, wait: 4 },
+  v4_texture_closeup: { ...V('rally'), mode: 'free', cam: 'chase', hour: 15, weather: 'clear', biome: 2, speed: 0, w: 1280, h: 720, wait: 4, js: 'g.rig.setMode("orbit"); g.rig.orbit.auto = false; g.rig.orbit.pitch = 0.5; g.rig.orbit.dist = 4.2; g.rig.orbit.yaw = 1.2;' },
+  v4_mobile_hud_fa: { ...PHONE, lang: 'fa', mode: 'free', cam: 'chase', hour: 10, weather: 'clear', biome: 0, speed: 18, wait: 4, settings: { controls: { touchMode: 'buttons' }, vehicle: 'supercar', traffic: 'off' } },
 };
 const names = which === 'all' ? Object.keys(SHOTS) : which.split(',');
 let bad = 0;

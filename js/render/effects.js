@@ -159,3 +159,94 @@ export class SkidMarks {
     this.mesh.geometry.setDrawRange(0, 0);
   }
 }
+
+// v4: hot sparks (pooled, one instanced draw call): velocity-stretched glowing
+// streaks with gravity and a bounce on the ground, cooling from white-yellow
+// to deep orange. Emitted where the body scrapes guardrails / metal.
+export class Sparks {
+  constructor(scene, max = 320) {
+    this.max = max;
+    const base = new THREE.PlaneGeometry(1, 1); base.translate(0, 0.5, 0);
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = base.index;
+    g.setAttribute('position', base.attributes.position);
+    this.aPos = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.aVel = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.aHeat = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('iPos', this.aPos); g.setAttribute('iVel', this.aVel); g.setAttribute('iHeat', this.aHeat);
+    g.instanceCount = 0;
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { uScale: { value: 1 } },
+      vertexShader: /* glsl */ `
+        attribute vec3 iPos; attribute vec3 iVel; attribute float iHeat;
+        varying float vHeat; varying float vX;
+        void main(){
+          vHeat = iHeat; vX = position.x * 2.0;
+          vec4 a = viewMatrix * vec4(iPos, 1.0);
+          vec4 b = viewMatrix * vec4(iPos - iVel * (0.03 + 0.035 * iHeat), 1.0); // v4: longer streaks read at chase distance
+          vec2 d = b.xy - a.xy; float L = length(d);
+          vec2 dir = L > 1e-5 ? d / L : vec2(0.0, 1.0);
+          vec2 perp = vec2(-dir.y, dir.x);
+          vec4 mv = mix(a, b, position.y);
+          float w = 0.026 + 0.03 * iHeat;
+          mv.xy += perp * position.x * w * (1.0 + max(-mv.z, 0.0) * 0.004);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float vHeat; varying float vX;
+        void main(){
+          float k = 1.0 - vX * vX;
+          vec3 hot = vec3(1.0, 0.86, 0.55), warm = vec3(1.0, 0.42, 0.08), cool = vec3(0.7, 0.12, 0.02);
+          vec3 c = vHeat > 0.5 ? mix(warm, hot, (vHeat - 0.5) * 2.0) : mix(cool, warm, vHeat * 2.0);
+          gl_FragColor = vec4(c * (2.0 + 9.0 * vHeat * vHeat) * k, 1.0);
+          #include <colorspace_fragment>
+        }`,
+      // DoubleSide: the streak quad is built along (perp, dir) in view space, which mirrors
+      // the plane's winding, so with FrontSide every spark was back-face culled (v4 fix)
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide,
+    });
+    this.mesh = new THREE.Mesh(g, this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 7;
+    scene.add(this.mesh);
+    this.p = [];
+    this.limit = max;
+    this.enabled = true;
+    this.emitted = 0;
+  }
+  setMax(n) { this.limit = Math.max(0, Math.min(n, this.max)); }
+  // floorY: ground height under the emission point (sparks bounce there)
+  emit(x, y, z, vx, vy, vz, floorY) {
+    if (!this.enabled || this.limit <= 0) return;
+    if (this.p.length >= this.limit) this.p.shift();
+    this.p.push({ x, y, z, vx, vy, vz, floorY, age: 0, life: 0.25 + Math.random() * 0.45 });
+    this.emitted++;
+  }
+  update(dt) {
+    const ps = this.p;
+    let n = 0;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      p.age += dt;
+      if (p.age >= p.life) continue;
+      const drag = Math.exp(-0.9 * dt);
+      p.vx *= drag; p.vz *= drag; p.vy = p.vy * drag - 9.81 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      if (p.y < p.floorY && p.vy < 0) { p.y = p.floorY; p.vy *= -0.32; p.vx *= 0.7; p.vz *= 0.7; }
+      ps[n++] = p;
+    }
+    ps.length = n;
+    const pa = this.aPos.array, va = this.aVel.array, ha = this.aHeat.array;
+    for (let i = 0; i < n; i++) {
+      const p = ps[i];
+      pa[i * 3] = p.x; pa[i * 3 + 1] = p.y; pa[i * 3 + 2] = p.z;
+      va[i * 3] = p.vx; va[i * 3 + 1] = p.vy; va[i * 3 + 2] = p.vz;
+      ha[i] = Math.pow(1 - p.age / p.life, 1.3);
+    }
+    this.mesh.geometry.instanceCount = n;
+    this.mesh.visible = n > 0;
+    this.aPos.needsUpdate = true; this.aVel.needsUpdate = true; this.aHeat.needsUpdate = true;
+  }
+  get count() { return this.p.length; }
+  clear() { this.p.length = 0; this.mesh.geometry.instanceCount = 0; }
+}

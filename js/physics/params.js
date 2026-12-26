@@ -1,6 +1,7 @@
 // Vehicle parameters and tuning. Five fictional vehicles (no real brands):
 // supercar (main), truck, rally, muscle, suv. A tune object carries its
 // vehicle id; DEFAULT_TUNE is the supercar.
+import { applyParts, partsOf } from '../game/parts.js';
 export const DEFAULT_TUNE = {
   vehicle: 'supercar',
   power: 1.0, // engine torque multiplier
@@ -24,6 +25,7 @@ export const DEFAULT_TUNE = {
   finalDrive: 3.9,
   gear1: 3.36, gear2: 2.21, gear3: 1.6, gear4: 1.24, gear5: 1.02, gear6: 0.84,
   paint: '#1846d6',
+  parts: {}, // v4 garage parts {slot: option}; missing = stock
 };
 export const VEHICLE_IDS = ['supercar', 'truck', 'rally', 'muscle', 'suv'];
 
@@ -39,7 +41,7 @@ const TUNE_OVR = {
   suv: { drivetrain: 'AWD', diff: 'LSD', lsdLock: 0.4, gripFront: 0.97, gripRear: 0.97, camberFront: -0.8, camberRear: -0.5, springFront: 0.9, springRear: 0.9, arbRear: 1.0, brakeBias: 0.6, steerLock: 38, finalDrive: 3.9,
     gear1: 4.0, gear2: 2.5, gear3: 1.65, gear4: 1.25, gear5: 1.0, gear6: 0.8, paint: '#2f4a3a' },
 };
-export function defaultTune(id = 'supercar') { return { ...DEFAULT_TUNE, ...(TUNE_OVR[id] || {}), vehicle: TUNE_OVR[id] ? id : 'supercar' }; }
+export function defaultTune(id = 'supercar') { return { ...DEFAULT_TUNE, ...(TUNE_OVR[id] || {}), parts: {}, vehicle: TUNE_OVR[id] ? id : 'supercar' }; }
 
 export const TUNE_RANGES = {
   power: [0.5, 1.6, 0.05],
@@ -215,6 +217,8 @@ export function buildParams(tune = DEFAULT_TUNE) {
       [hw + 0.04, (yLow + yRoof) * 0.5 * 0.4 + yLow * 0.6, -hl + 0.05], [-hw - 0.04, (yLow + yRoof) * 0.5 * 0.4 + yLow * 0.6, -hl + 0.05],
     ],
   };
+  // v4 garage parts (engine, turbo, aero, body, wheels): see js/game/parts.js
+  applyParts(p, partsOf(t), B);
   return p;
 }
 

@@ -2,7 +2,17 @@
 // random, non-repeating intervals and blends every visual/physical parameter
 // smoothly. Also tracks road wetness and snow cover, which lag the weather
 // (roads stay wet after rain, snow builds up slowly) and fires lightning.
-import { rng, clamp, lerp } from '../util.js';
+import { rng, clamp, lerp, smoothstep } from '../util.js';
+
+// time constants (s) of the weather parameters
+const TAU = { cloud: 24, rain: 12, snow: 16, fog: 30, storm: 14, wind: 9 };
+// exponential approach with a small linear floor so a blend always completes
+function moveToward(v, t, dt, tau) {
+  const d = t - v;
+  const step = d * (1 - Math.exp(-dt / tau));
+  const floor = Math.sign(d) * Math.min(Math.abs(d), dt * 0.004);
+  return v + (Math.abs(step) > Math.abs(floor) ? step : floor);
+}
 import { BIOMES } from './terrain.js';
 
 export const WEATHER_STATES = ['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'];
@@ -26,6 +36,8 @@ export class WeatherSystem {
     this.target = { ...TARGETS.clear };
     this.wet = 0; this.snowCover = 0;
     this.dust = 0;
+    // derived values (set by update); defined up front so nothing reads undefined before the first update
+    this.rainAmt = 0; this.snowAmt = 0; this.fogAmt = 0;
     this.lightning = 0; // flash intensity (decays)
     this.boltT = 8;
     this.events = [];
@@ -79,14 +91,21 @@ export class WeatherSystem {
         this.timer = 70 + this.rand() * 150;
       }
     }
-    // blend parameters (about 15 s time constant)
-    const k = 1 - Math.exp(-dt / 15);
+    // blend parameters, each at its own natural pace (v4): clouds build and
+    // clear over ~25 s, fog thickens slowly, wind reacts quickest. Rain / snow
+    // only fall once the sky has clouded over, so a change reads as clouds
+    // building -> drizzle -> rain, and on clearing the rain stops first.
     const tg = this.target;
-    for (const key of Object.keys(tg)) this.p[key] = lerp(this.p[key], tg[key], k);
+    for (const key of Object.keys(tg)) {
+      const tau = TAU[key] || 15;
+      this.p[key] = moveToward(this.p[key], tg[key], dt, tau);
+    }
+    const overcast = smoothstep(0.45, 0.85, this.p.cloud);
     // desert: precipitation becomes dust haze, mountains add snow when cold
     const precipScale = this.forced === 'auto' ? 1 - 0.85 * desert : 1;
-    this.rainAmt = clamp(this.p.rain * precipScale, 0, 1);
-    this.snowAmt = clamp(this.p.snow * precipScale, 0, 1);
+    this.rainAmt = clamp(this.p.rain * precipScale * overcast, 0, 1);
+    this.snowAmt = clamp(this.p.snow * precipScale * overcast, 0, 1);
+    const k = 1 - Math.exp(-dt / 15);
     this.dust = lerp(this.dust, clamp(desert * (this.p.fog * 0.8 + this.p.wind * 0.5), 0, 1), k);
     this.fogAmt = clamp(this.p.fog * (1 - desert * 0.6) + this.dust * 0.5, 0, 1);
     // road wetness / snow cover lag behind

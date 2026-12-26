@@ -7,6 +7,7 @@ import { tuneRanges, defaultTune, VEHICLE_IDS, VEHICLE_BASE } from './physics/pa
 import { VEHICLE_INFO } from './render/vehicles.js';
 import { BIOMES } from './world/terrain.js';
 import { clamp } from './util.js';
+import { slotsFor, optionsFor, optionLabel, partsOf, perfSummary, PART_LABELS } from './game/parts.js';
 
 const $ = (id) => document.getElementById(id);
 const PAINTS = ['#1846d6', '#0a1f5c', '#2fa8ff', '#e8edf5', '#0d0e12', '#c1121f', '#ff7a00', '#f5c400', '#0e8a5f', '#6b2fd6', '#7f8790', '#e04d8f'];
@@ -47,6 +48,7 @@ export class UI {
     document.querySelector('#readout .spd').dir = fa ? 'rtl' : 'ltr';
     $('modeBox').dir = fa ? 'rtl' : 'ltr';
     this._biome = -1; this._mb = null;
+    if (this._syncInstall) this._syncInstall();
   }
   refreshBest() {
     const b = this.game.best;
@@ -98,6 +100,51 @@ export class UI {
       if (e.target === m && m.id !== 'pause' && m.id !== 'results') m.classList.remove('show');
     }));
   }
+
+  // ---------- install guide (first launch; menu chip opens it again) ----------
+  static isStandalone() {
+    try { return !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: minimal-ui)').matches); } catch (e) { return false; }
+  }
+  static platform() {
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+    if (/Android/.test(ua)) return 'android';
+    return 'desktop';
+  }
+  initInstall() {
+    const KEY = 'driftinf.install.v1';
+    const chip = $('installBtn'), native = $('igNative');
+    const standalone = UI.isStandalone();
+    const plat = UI.platform();
+    $('igAndroid').classList.toggle('mine', plat === 'android');
+    $('igIos').classList.toggle('mine', plat === 'ios');
+    // the detected platform's steps first
+    if (plat === 'ios') $('igIos').parentNode.insertBefore($('igIos'), $('igAndroid'));
+    const sync = () => {
+      const can = !!window.__installEvt && !window.__installed;
+      native.classList.toggle('hidden', !can);
+      chip.classList.toggle('hidden', standalone || window.__installed);
+      chip.textContent = can ? t('install') : t('installHelp');
+    };
+    this._syncInstall = sync;
+    sync();
+    addEventListener('installready', sync);
+    chip.onclick = () => { this.game.audio.ui(); this.openInstall(); };
+    native.onclick = async () => {
+      const e = window.__installEvt; if (!e) return;
+      window.__installEvt = null; sync();
+      try { e.prompt(); const r = await e.userChoice; if (r && r.outcome === 'accepted') { window.__installed = true; this.hide('install'); } } catch (err) { /* prompt can only be used once */ }
+      sync();
+    };
+    $('igClose').onclick = () => { this.game.audio.ui(); this.hide('install'); try { localStorage.setItem(KEY, 'dismissed'); } catch (e) { /* private mode */ } };
+    // first launch: show once (marked as shown right away); never inside the installed app
+    let seen = null; try { seen = localStorage.getItem(KEY); } catch (e) { seen = 'na'; }
+    if (!standalone && !seen) {
+      try { localStorage.setItem(KEY, 'shown'); } catch (e) { /* ignore */ }
+      this.openInstall();
+    }
+  }
+  openInstall() { if (this._syncInstall) this._syncInstall(); this.show('install'); }
 
   openSettings() { this.buildSettings(); this.show('settings'); }
   openGarage(fromPause = false) { this.buildGarage(); this.show('garage'); this.game.openGarage(fromPause); }
@@ -257,6 +304,34 @@ export class UI {
     pick.oninput = () => { tune.paint = pick.value; g.saveTune(); g.car3d.setPaint(pick.value); };
     sw.appendChild(pick);
     add(this.field(t('paint'), sw));
+    // ---- parts: one row of option chips per slot; a tap rebuilds the car at once
+    const PL = PART_LABELS[lang];
+    const perf = document.createElement('div'); perf.className = 'perf'; perf.id = 'perfBox';
+    const showPerf = () => {
+      const ps = perfSummary(g.vehicle.p);
+      perf.innerHTML = [[PL.power, `${num(Math.round(ps.hp))} ${PL.hp}`], [PL.torque, `${num(Math.round(ps.torque))} ${t('nm')}`], [PL.weight, `${num(Math.round(ps.mass))} ${t('kg')}`], [PL.downforce, num(ps.downforce, 2)], [PL.grip, num(ps.grip, 2)]]
+        .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
+    };
+    showPerf();
+    { const f = this.field(PL.perfTitle, perf); f.classList.add('stack'); add(f); }
+    const hint = document.createElement('p'); hint.className = 'drag-hint'; hint.textContent = PL.dragHint;
+    add(hint);
+    const head = document.createElement('h3'); head.className = 'parts-h'; head.textContent = PL.partsTitle; add(head);
+    const cur = partsOf(tune);
+    for (const slot of slotsFor(g.car3d.id)) {
+      const row = document.createElement('div'); row.className = 'pchips'; row.dataset.slot = slot;
+      for (const opt of optionsFor(slot, g.car3d.id)) {
+        const b = document.createElement('button'); b.className = 'pchip' + (cur[slot] === opt ? ' on' : ''); b.dataset.opt = opt;
+        b.textContent = optionLabel(lang, slot, opt);
+        b.onclick = () => {
+          if (b.classList.contains('on')) return;
+          row.querySelectorAll('.pchip').forEach((x) => x.classList.remove('on')); b.classList.add('on');
+          g.audio.ui(); g.setPart(slot, opt); showPerf();
+        };
+        row.appendChild(b);
+      }
+      { const f = this.field(PL[slot], row); f.classList.add('stack'); add(f); }
+    }
     add(this.field(t('drivetrain'), this.select(['RWD', 'AWD', 'FWD'].map((k) => [k, t(k)]), () => tune.drivetrain, (v) => { tune.drivetrain = v; apply(); })));
     add(this.field(t('diff'), this.select(['OPEN', 'LSD', 'LOCKED'].map((k) => [k, t(k)]), () => tune.diff, (v) => { tune.diff = v; apply(); })));
     const RANGES = tuneRanges(g.car3d.id);
@@ -266,7 +341,7 @@ export class UI {
       add(this.field(t(key), sl.r, sl.v));
     }
     const rb = document.createElement('button'); rb.className = 'btn ghost small'; rb.textContent = t('resetTune');
-    rb.onclick = () => { Object.assign(tune, defaultTune(g.car3d.id)); apply(); g.car3d.setPaint(tune.paint); this.buildGarage(); };
+    rb.onclick = () => { Object.assign(tune, defaultTune(g.car3d.id)); g.saveTune(); g.vehicle.setTune(tune); g.rebuildCar(); this.buildGarage(); };
     add(this.field('', rb));
   }
 

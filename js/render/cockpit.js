@@ -20,32 +20,32 @@ const TH0 = 0.07, TH1 = 1.78;
 // wheel: centre, tilt (rad from vertical), radius, style; seat: hip point.
 export const INTERIOR = {
   supercar: {
-    eye: [0.36, 0.4, -0.44], hood: [0, 0.33, 0.95], speedMax: [340, 200], theme: 'modern', trim: 0x2f7bff,
-    dash: { z: 0.22, top: 0.25, low: -0.06, width: 1.5, depth: 0.55 }, cluster: { style: 'twin', pos: [0.36, 0.295, 0.2], tilt: -0.3, hood: true },
-    wheel: { pos: [0.36, 0.09, 0.02], tilt: -0.42, R: 0.155, style: 'd' }, seat: { x: 0.37, y: -0.2, z: -0.56, style: 'sport' },
+    eye: [0.35, 0.4, -0.46], hood: [0, 0.33, 0.95], speedMax: [340, 200], theme: 'modern', trim: 0x2f7bff,
+    dash: { z: 0.22, top: 0.24, low: -0.06, width: 1.5, depth: 0.55 }, cluster: { style: 'twin', pos: [0.36, 0.15, 0.205], tilt: -0.34, hood: true },
+    wheel: { pos: [0.36, 0.015, 0.0], tilt: -0.4, R: 0.155, style: 'd' }, seat: { x: 0.37, y: -0.2, z: -0.56, style: 'sport' },
     console: { w: 0.24, h: 0.3, z0: 0.15, z1: -0.75, y: -0.12 }, shifter: 'paddle', door: 0.7,
   },
   rally: {
     eye: [0.36, 0.62, -0.28], hood: [0, 0.62, 0.98], speedMax: [240, 160], theme: 'race', trim: 0xffb020,
-    dash: { z: 0.36, top: 0.42, low: 0.05, width: 1.48, depth: 0.55 }, cluster: { style: 'single', pos: [0.36, 0.46, 0.33], tilt: -0.25, hood: true },
-    wheel: { pos: [0.36, 0.34, 0.04], tilt: -0.3, R: 0.17, style: 'rally' }, seat: { x: 0.37, y: -0.02, z: -0.44, style: 'bucket' },
+    dash: { z: 0.36, top: 0.41, low: 0.05, width: 1.48, depth: 0.55 }, cluster: { style: 'single', pos: [0.36, 0.37, 0.335], tilt: -0.3, hood: true },
+    wheel: { pos: [0.36, 0.28, 0.02], tilt: -0.32, R: 0.17, style: 'rally' }, seat: { x: 0.37, y: -0.02, z: -0.44, style: 'bucket' },
     console: { w: 0.26, h: 0.28, z0: 0.3, z1: -0.6, y: 0.06 }, shifter: 'sequential', door: 0.68, cage: true,
   },
   muscle: {
-    eye: [0.38, 0.47, -0.55], hood: [0, 0.46, 0.75], speedMax: [280, 180], theme: 'classic', trim: 0xc9a24a,
+    eye: [0.38, 0.52, -0.55], hood: [0, 0.46, 0.75], speedMax: [280, 180], theme: 'classic', trim: 0xc9a24a,
     dash: { z: 0.3, top: 0.32, low: 0.0, width: 1.6, depth: 0.45 }, cluster: { style: 'classic', pos: [0.38, 0.25, 0.29], tilt: -0.05 },
     wheel: { pos: [0.38, 0.18, -0.02], tilt: -0.32, R: 0.2, style: 'wood' }, seat: { x: 0.38, y: -0.14, z: -0.64, style: 'classic' },
     console: { w: 0.26, h: 0.26, z0: 0.25, z1: -0.7, y: -0.08 }, shifter: 'hpattern', door: 0.74,
   },
   suv: {
     eye: [0.4, 0.79, -0.27], hood: [0, 0.78, 1.0], speedMax: [260, 160], theme: 'digital', trim: 0x2ec4b6,
-    dash: { z: 0.4, top: 0.53, low: 0.12, width: 1.66, depth: 0.55 }, cluster: { style: 'digital', pos: [0.4, 0.57, 0.38], tilt: -0.2, hood: true },
-    wheel: { pos: [0.4, 0.43, 0.1], tilt: -0.38, R: 0.19, style: 'suv' }, seat: { x: 0.4, y: 0.1, z: -0.48, style: 'comfort' },
+    dash: { z: 0.4, top: 0.52, low: 0.12, width: 1.66, depth: 0.55 }, cluster: { style: 'digital', pos: [0.4, 0.525, 0.385], tilt: -0.28, hood: true },
+    wheel: { pos: [0.4, 0.4, 0.08], tilt: -0.38, R: 0.19, style: 'suv' }, seat: { x: 0.4, y: 0.1, z: -0.48, style: 'comfort' },
     console: { w: 0.32, h: 0.34, z0: 0.35, z1: -0.7, y: 0.12 }, shifter: 'selector', door: 0.84,
   },
   truck: {
     eye: [0.58, 1.22, 2.2], hood: [0, 1.95, 3.25], speedMax: [140, 90], theme: 'truck', trim: 0xffa31a,
-    dash: { z: 2.74, top: 0.86, low: 0.3, width: 2.3, depth: 0.32 }, cluster: { style: 'truck', pos: [0.58, 0.93, 2.74], tilt: -0.5, hood: true },
+    dash: { z: 2.74, top: 0.84, low: 0.3, width: 2.3, depth: 0.32 }, cluster: { style: 'truck', pos: [0.58, 0.89, 2.74], tilt: -0.62, hood: true },
     wheel: { pos: [0.58, 0.76, 2.47], tilt: -1.05, R: 0.24, style: 'truck' }, seat: { x: 0.58, y: 0.6, z: 1.95, style: 'truck' },
     console: null, shifter: 'truck', door: 1.18, bunk: true,
   },
@@ -227,6 +227,7 @@ export class Cockpit {
     this.buildConsole();
     if (I.cage) this.buildCage();
     if (this.id === 'truck') this.buildTruckCab();
+    this.buildDetails();
     this.buildGlass();
     this.buildMirror();
     bake(this.static);
@@ -382,12 +383,14 @@ export class Cockpit {
     }
     // binnacle hood over the cluster
     if (C.hood) {
+      // v4: a low, flat cowl that shades the dials without rising into the
+      // driver's sightline over the dashboard
       const w = C.style === 'truck' ? 0.66 : C.style === 'single' ? 0.4 : 0.54;
       const shape = new THREE.Shape();
-      shape.moveTo(-w / 2, 0); shape.quadraticCurveTo(0, 0.08, w / 2, 0); shape.lineTo(w / 2, -0.016); shape.quadraticCurveTo(0, 0.064, -w / 2, -0.016); shape.closePath();
+      shape.moveTo(-w / 2, 0); shape.quadraticCurveTo(0, 0.034, w / 2, 0); shape.lineTo(w / 2, -0.014); shape.quadraticCurveTo(0, 0.02, -w / 2, -0.014); shape.closePath();
       const g = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 2, curveSegments: 16 });
       const hm = new THREE.Mesh(g, I.theme === 'race' ? M.carbon : M.leather);
-      hm.position.set(0, (C.style === 'truck' ? 0.13 : 0.1), -0.115);
+      hm.position.set(0, (C.style === 'truck' ? 0.12 : C.style === 'single' ? 0.098 : 0.088), -0.115);
       gg.add(hm);
     }
   }
@@ -546,6 +549,70 @@ export class Cockpit {
     }
   }
 
+  // ---------------------------------------------------------------- v4 extra detail
+  // door cards, speakers, window switches, A-pillar tweeters, defrost grille,
+  // start button, floor mats, pedals and seat belts. Existing materials only,
+  // baked with the rest of the static interior: no extra draw calls.
+  buildDetails() {
+    const I = this.I, M = this.mats, add = this.add, D = I.dash, S = I.seat;
+    const truck = this.id === 'truck';
+    const dx = I.door, W = D.width;
+    // door cards (not the truck: its cab walls carry their own)
+    if (!truck) for (const s of [1, -1]) {
+      const zc = (D.z + S.z) / 2 - 0.02, len = Math.max(0.5, D.z - S.z + 0.25);
+      add(rbox(0.018, 0.3, len, 0.008), M.dash, s * (dx - 0.002), S.y + 0.17, zc);
+      add(new THREE.BoxGeometry(0.004, 0.003, len * 0.95), M.stitch, s * (dx - 0.012), S.y + 0.31, zc);
+      // speaker: chrome ring + dark grille, low and forward
+      const sp = new THREE.Group(); sp.position.set(s * (dx - 0.012), S.y + 0.1, D.z - 0.12); sp.rotation.y = s * Math.PI / 2; this.static.add(sp);
+      add(new THREE.CircleGeometry(0.06, 24), M.gloss, 0, 0, 0.001, 0, 0, 0, sp);
+      add(new THREE.TorusGeometry(0.06, 0.005, 6, 24), M.metal, 0, 0, 0.002, 0, 0, 0, sp);
+      for (let k = -2; k <= 2; k++) add(new THREE.BoxGeometry(0.1 - Math.abs(k) * 0.02, 0.003, 0.002), M.metal, 0, k * 0.02, 0.003, 0, 0, 0, sp);
+      // pull handle
+      add(rbox(0.02, 0.025, 0.12, 0.008), M.metal, s * (dx - 0.03), S.y + 0.27, S.z + 0.42);
+      // window switches on the driver's arm rest
+      if (s > 0) for (let k = 0; k < 2; k++) add(rbox(0.018, 0.008, 0.03, 0.004), M.gloss, s * (dx - 0.05), S.y + 0.27, S.z + 0.2 + k * 0.04);
+    }
+    // A-pillar tweeters + defrost grille at the foot of the windscreen
+    if (!truck) {
+      for (const s of [1, -1]) {
+        const x = s * (W / 2 - 0.12), z = D.z + 0.28, gy = this.glassYAt(x, z);
+        if (gy !== null) { const tw = new THREE.SphereGeometry(0.025, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); add(tw, M.gloss, x, gy - 0.045, z); add(new THREE.TorusGeometry(0.025, 0.003, 4, 16).rotateX(Math.PI / 2), M.metal, x, gy - 0.045, z); }
+      }
+      const zg = D.z + 0.38, gyc = this.glassYAt(0, zg);
+      if (gyc !== null) for (let k = 0; k < 9; k++) add(new THREE.BoxGeometry(0.5, 0.003, 0.008), M.gloss, 0, gyc - 0.03, zg - 0.04 + k * 0.012);
+    }
+    // engine start button (red ring) beside the hazard switch
+    {
+      const x = (truck ? 0.0 : -0.02) + (truck ? 0.35 : 0.07), y = D.top - 0.235, z = D.z;
+      add(cylZ(0.016, 0.016, 0.012, 16), M.metal, x, y, z - 0.002);
+      add(cylZ(0.012, 0.012, 0.014, 16), M.gloss, x, y, z - 0.004);
+      add(new THREE.TorusGeometry(0.0125, 0.002, 4, 16), this.hazardMat ? M.accent : M.accent, x, y, z - 0.012);
+    }
+    // floor mats + pedals in the driver's footwell
+    {
+      const fy = truck ? 0.08 : S.y - 0.12, px = I.wheel.pos[0], pz = D.z - 0.02;
+      for (const s of [1, -1]) add(rbox(0.42, 0.012, 0.5, 0.03), M.alc, s * px, fy, pz - 0.15);
+      const pedals = (this.p.drivetrain === 'AWD' || I.shifter === 'hpattern' || I.shifter === 'truck') ? [0.12, 0.0, -0.12] : [0.07, -0.07];
+      pedals.forEach((dxp, k) => {
+        const g = new THREE.Group(); g.position.set(px - dxp, fy + 0.12, pz - 0.02); g.rotation.x = -0.5; this.static.add(g);
+        const big = k === 1 && pedals.length === 3 || (pedals.length === 2 && k === 1);
+        add(rbox(big ? 0.09 : 0.06, 0.1, 0.012, 0.01), M.metal, 0, 0, 0, 0, 0, 0, g);
+        for (let r = -1; r <= 1; r++) add(new THREE.BoxGeometry(big ? 0.08 : 0.05, 0.006, 0.006), M.gloss, 0, r * 0.03, 0.007, 0, 0, 0, g);
+        add(new THREE.BoxGeometry(0.012, 0.16, 0.012), M.gloss, 0, 0.12, 0.02, 0.4, 0, 0, g);
+      });
+    }
+    // three-point belts (passenger seat; the driver's sits out of view on the B-pillar)
+    if (I.seat.style !== 'bucket') {
+      for (const s of [1, -1]) {
+        const x = s * S.x, ox = s * (S.x + 0.22);
+        const g = new THREE.Group(); g.position.set(x, S.y + 0.45, S.z - 0.08); g.rotation.set(-0.2, 0, s * -0.62); this.static.add(g);
+        add(new THREE.BoxGeometry(0.045, 0.62, 0.004), M.fabric, 0, 0, 0.0, 0, 0, 0, g);
+        add(rbox(0.04, 0.05, 0.02, 0.006), M.gloss, -s * 0.2, S.y + 0.06, S.z + 0.05);
+        add(new THREE.BoxGeometry(0.02, 0.12, 0.02), M.gloss, ox - s * 0.02, S.y + 0.78, S.z - 0.2);
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- rally roll cage
   buildCage() {
     const M = this.mats, md = this.model, add = this.add;
@@ -667,7 +734,7 @@ export class Cockpit {
       const i = Math.round((w.px + md.wind.x) / (2 * md.wind.x) * NX);
       const base = r0[clamp(i, 0, NX)], up = r1[clamp(i, 0, NX)].clone().sub(base).normalize();
       const ex = new THREE.Vector3(1, 0, 0), ez = new THREE.Vector3().crossVectors(ex, up).normalize();
-      const piv = new THREE.Group();
+      const piv = new THREE.Group(); piv.userData.wiper = true;
       piv.position.copy(base).addScaledVector(up, -0.03).addScaledVector(ez, -0.004);
       piv.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, up, ez));
       this.root.add(piv);

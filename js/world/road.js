@@ -11,6 +11,7 @@ export const SHOULDER = 1.6; // gravel shoulder width
 export const VERGE = 2.2; // sloped verge beyond shoulder (part of road mesh)
 export const EDGE = HALF_W + SHOULDER; // outer edge of drivable flat surface
 export const RAIL_OFF = EDGE + 0.55; // guardrail lateral offset
+export const WALL_OFF = EDGE + 1.0; // invisible road-edge wall (delineator line) where there is no guardrail
 const HCELL = 48;
 const SMOOTH1 = 40, SMOOTH2 = 12, FLAG_LAG = 10;
 
@@ -273,8 +274,8 @@ export class Road {
       const hr = this.terrain.height(this.x[(i) - this.b] + rx * probe, this.z[(i) - this.b] + rz * probe);
       const tight = Math.abs(kk) > 1 / 95;
       const track = this.dirt[(i) - this.b] > 0.5; // desert tracks have no rails
-      this.railRawL[(i) - this.b] = !track && ((tight && kk > 0) || y - hl > 3.2 || (y < 4 && hl < 0)) ? 1 : 0;
-      this.railRawR[(i) - this.b] = !track && ((tight && kk < 0) || y - hr > 3.2 || (y < 4 && hr < 0)) ? 1 : 0;
+      this.railRawL[(i) - this.b] = !track && ((tight && kk > 0) || y - hl > 2.2 || (y < 4 && hl < 0)) ? 1 : 0;
+      this.railRawR[(i) - this.b] = !track && ((tight && kk < 0) || y - hr > 2.2 || (y < 4 && hr < 0)) ? 1 : 0;
       this.nFinal++;
     }
     // stage E: clean up rail flags (fill gaps, drop short runs)
@@ -286,10 +287,10 @@ export class Road {
         for (let j = -FLAG_LAG; j <= FLAG_LAG; j++) {
           const idx = i + j;
           if (idx < 0) continue;
-          cnt += raw[idx]; tot++;
+          cnt += raw[(idx) - this.b] || 0; tot++;
         }
         const v = cnt / tot > 0.35 ? 1 : 0;
-        (side === 'L' ? this.railL : this.railR)[i] = i < 12 ? 0 : v;
+        (side === 'L' ? this.railL : this.railR)[(i) - this.b] = i < 12 ? 0 : v;
       }
       this.nReady++;
     }

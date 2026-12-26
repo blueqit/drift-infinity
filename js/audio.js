@@ -300,7 +300,9 @@ export class AudioSys {
     if (this.ambBus) this.ambBus.gain.setTargetAtTime(v.ambience ?? 0.7, t, 0.05);
   }
   // engine character per vehicle: cylinders (pitch), low-pass (darkness), idle burble, pops
-  setProfile(id) {
+  // eng: optional engine part profile {cyl, lp, burble, pops} (v4 garage engines)
+  setProfile(id, eng) {
+    if (eng && eng.cyl) { this.profile = { cyl: eng.cyl, lp: eng.lp ?? 1, burble: eng.burble ?? 1, pops: eng.pops }; return; }
     this.profile = {
       supercar: { cyl: 10, lp: 1.1, burble: 0.8 },
       truck: { cyl: 6, lp: 0.45, burble: 1.6, pops: false },
@@ -344,11 +346,12 @@ export class AudioSys {
     car.lastThrottle = thr;
     // turbo
     const boost = car.boost || 0;
-    this.tOsc.frequency.setTargetAtTime(1800 + boost * 4200 + rpm * 0.2, t, 0.05);
-    this.tG.gain.setTargetAtTime(boost * boost * 0.035 * on, t, 0.05);
+    const tl = car.p.turboLevel || 1; // big turbo: lower, louder whistle
+    this.tOsc.frequency.setTargetAtTime((1800 + boost * 4200 + rpm * 0.2) * (tl > 1 ? 0.8 : 1), t, 0.05);
+    this.tG.gain.setTargetAtTime(boost * boost * 0.035 * (tl > 1 ? 1.7 : 1) * on, t, 0.05);
     this.tNF.frequency.setTargetAtTime(2200 + boost * 2500, t, 0.05);
     this.tNG.gain.setTargetAtTime(boost * 0.05 * on, t, 0.05);
-    if (car.blowoff > 0.5 && performance.now() - this.lastBlow > 700 && active) { this.lastBlow = performance.now(); this.blowoff(car.blowoff); }
+    if (car.blowoff > 0.5 && performance.now() - this.lastBlow > 700 && active) { this.lastBlow = performance.now(); this.blowoff(car.blowoff * (tl > 1 ? 1.4 : 1)); }
     // tyres
     let slip = 0, gravel = 0, onCount = 0;
     for (const w of car.wheels) {
@@ -397,6 +400,35 @@ export class AudioSys {
     this.thump(0.9 * s, 60);
     this.burst(0.25 * s + 0.05, 500, 0.8 * s);
     this.burst(0.15, 2400, 0.25 * s, this.sfxBus, 0.8);
+  }
+  // v4: continuous scrape: metal grind on guardrails (bright, ringing) or a
+  // duller rub along the invisible road edge. level 0..1, called every frame.
+  scrape(level, metal) {
+    if (!this.ready) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (!this.scr) {
+      const src = this.loopNoise(this.white);
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3.5; bp.frequency.value = 2600;
+      const ring = ctx.createBiquadFilter(); ring.type = 'peaking'; ring.frequency.value = 4300; ring.Q.value = 9; ring.gain.value = 10;
+      const g = ctx.createGain(); g.gain.value = 0;
+      src.connect(bp); bp.connect(ring); ring.connect(g); g.connect(this.sfxBus);
+      this.scr = { bp, ring, g };
+    }
+    const S = this.scr, l = clamp(level, 0, 1);
+    S.g.gain.setTargetAtTime(l * (metal ? 0.55 : 0.28), t, l > S.g.gain.value ? 0.02 : 0.08);
+    S.bp.frequency.setTargetAtTime(metal ? 2200 + 2200 * l : 700 + 500 * l, t, 0.05);
+    S.ring.gain.setTargetAtTime(metal ? 12 : 0, t, 0.05);
+  }
+  // a metallic clang for hard guardrail hits (on top of impact())
+  clang(strength) {
+    if (!this.ready) return;
+    const ctx = this.ctx, t = ctx.currentTime, s = clamp(strength / 6, 0.1, 1);
+    for (const [f, d] of [[523, 0.5], [1187, 0.35], [2290, 0.25]]) {
+      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f * (0.97 + Math.random() * 0.06);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.18 * s, t); g.gain.exponentialRampToValueAtTime(0.0008, t + d);
+      o.connect(g); g.connect(this.sfxBus); o.start(t); o.stop(t + d + 0.02);
+    }
+    this.burst(0.08, 5200, 0.3 * s, this.sfxBus, 1.2);
   }
   click(gain = 0.15, freq = 3000, bus) {
     if (!this.ready) return;

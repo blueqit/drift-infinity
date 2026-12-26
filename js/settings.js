@@ -19,10 +19,10 @@ export const isMobile = (() => {
 // Medium, LQ trees beyond a short range, layered (not ray-marched) clouds,
 // no water reflections. High / Ultra go all-out.
 export const PRESETS = {
-  low: { resScale: 0.7, drawDist: 600, treeDist: 260, treeDensity: 0.55, treeHQ: 0, understorey: false, grass: 0, cloudQ: 1, reflections: false, texSize: 512, shadows: false, shadowRes: 1024, post: false, bloom: false, ssao: false, msaa: 0, particles: 80, mirrors: false, physicsHz: 120, detail: 0.6 },
-  medium: { resScale: 0.85, drawDist: 850, treeDist: 380, treeDensity: 0.8, treeHQ: 115, understorey: true, grass: 1, cloudQ: 1, reflections: false, texSize: 512, shadows: true, shadowRes: 1024, post: true, bloom: true, ssao: false, msaa: 0, particles: 160, mirrors: false, physicsHz: 180, detail: 1 },
-  high: { resScale: 1.0, drawDist: 1100, treeDist: 480, treeDensity: 1.0, treeHQ: 240, understorey: true, grass: 2, cloudQ: 2, reflections: true, texSize: 1024, shadows: true, shadowRes: 2048, post: true, bloom: true, ssao: false, msaa: 4, particles: 260, mirrors: true, physicsHz: 240, detail: 1 },
-  ultra: { resScale: 1.0, drawDist: 1450, treeDist: 600, treeDensity: 1.25, treeHQ: 360, understorey: true, grass: 3, cloudQ: 2, reflections: true, texSize: 1024, shadows: true, shadowRes: 4096, post: true, bloom: true, ssao: true, msaa: 4, particles: 400, mirrors: true, physicsHz: 240, detail: 1 },
+  low: { resScale: 0.7, drawDist: 600, treeDist: 430, treeDensity: 0.55, treeHQ: 0, lqDist: 0, macroDist: 360, understorey: false, grass: 0, cloudQ: 1, reflections: false, texSize: 512, photoTex: 256, shadows: false, shadowRes: 1024, post: false, bloom: false, ssao: false, msaa: 0, particles: 80, mirrors: false, physicsHz: 120, detail: 0.6 },
+  medium: { resScale: 0.85, drawDist: 850, treeDist: 620, treeDensity: 0.8, treeHQ: 115, lqDist: 0, macroDist: 470, understorey: true, grass: 1, cloudQ: 1, reflections: false, texSize: 512, photoTex: 512, shadows: true, shadowRes: 1024, post: true, bloom: true, ssao: false, msaa: 0, particles: 160, mirrors: false, physicsHz: 180, detail: 1 },
+  high: { resScale: 1.0, drawDist: 1100, treeDist: 820, treeDensity: 1.0, treeHQ: 200, lqDist: 0, macroDist: 540, understorey: true, grass: 2, cloudQ: 2, reflections: true, texSize: 1024, photoTex: 512, shadows: true, shadowRes: 2048, post: true, bloom: true, ssao: false, msaa: 4, particles: 260, mirrors: true, physicsHz: 240, detail: 1 },
+  ultra: { resScale: 1.0, drawDist: 1450, treeDist: 1050, treeDensity: 1.25, treeHQ: 300, lqDist: 0, macroDist: 640, understorey: true, grass: 3, cloudQ: 2, reflections: true, texSize: 1024, photoTex: 512, shadows: true, shadowRes: 4096, post: true, bloom: true, ssao: true, msaa: 4, particles: 400, mirrors: true, physicsHz: 240, detail: 1 },
 };
 // grass levels -> [clumps per grid side, radius m]
 export const GRASS_LEVELS = [[0, 0], [110, 28], [190, 42], [260, 55]];
@@ -51,7 +51,7 @@ export const DEFAULT_KEYS = {
   pause: ['Escape', 'KeyP'],
 };
 
-export const SETTINGS_VERSION = 3;
+export const SETTINGS_VERSION = 4;
 
 export function defaultSettings() {
   const preset = isMobile ? 'low' : 'high';
@@ -111,6 +111,10 @@ export function loadSettings() {
       // v3: vehicle choice + ambient traffic (keep the player's graphics)
       // named presets pick up the v3 values (lighter tree LOD distances)
       if (s.v < 3) { if (PRESETS[s.preset]) s.gfx = { ...PRESETS[s.preset] }; s.v = 3; }
+      // v4: named presets pick up the impostor / macro-tile distances; custom keeps its values + new defaults
+      if (!old.gfx && PRESETS[s.preset]) s.gfx = { ...PRESETS[s.preset] }; // a preset name alone picks its values
+      if (s.v < 4) { if (PRESETS[s.preset]) s.gfx = { ...PRESETS[s.preset] }; else s.gfx = { ...PRESETS.medium, ...s.gfx }; s.v = 4; }
+      if (s.gfx && s.gfx.photoTex === undefined) s.gfx.photoTex = (PRESETS[s.preset] || PRESETS.medium).photoTex; // v4 photo textures
       s.vehicle = migrateVehicleId(s.vehicle);
       if (!VEHICLE_IDS.includes(s.vehicle)) s.vehicle = 'supercar';
       migrateLegacyTunes();

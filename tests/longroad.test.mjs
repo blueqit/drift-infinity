@@ -21,9 +21,10 @@ for (let f = 0; f < N; f += 50) {
 }
 let hashMax = 0; for (const a of A.road.hash.values()) for (const i of a) hashMax = Math.max(hashMax, A.road.b - i);
 B.ensureRoad(A.road.nReady * DS);
-let diff = 0;
+let diff = 0, railDiff = 0;
+for (let i = A.road.b; i < A.road.nReady; i++) if ((A.railAt(i, -1) !== B.railAt(i, -1)) || (A.railAt(i, 1) !== B.railAt(i, 1))) railDiff++;
 for (let i = A.road.b; i < A.road.nReady; i += 97) { const a = A.road.frameAt(i, {}), b = B.road.frameAt(i, {}); diff = Math.max(diff, Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z)); }
-const ok = maxStored < 20000 && bad === 0 && diff < 1e-6 && hashMax <= 0;
-console.log(JSON.stringify({ km: KM, nReady: A.road.nReady, base: A.road.b, maxStored, untrimmedWouldBe: A.road.nReady, badQueries: bad, maxDiffVsUntrimmed: diff, hashCells: A.road.hash.size, heapMB: Math.round(process.memoryUsage().heapUsed / 1e6) }));
+const ok = maxStored < 20000 && bad === 0 && diff < 1e-6 && railDiff === 0 && hashMax <= 0;
+console.log(JSON.stringify({ km: KM, nReady: A.road.nReady, base: A.road.b, maxStored, untrimmedWouldBe: A.road.nReady, badQueries: bad, maxDiffVsUntrimmed: diff, railFlagDiffs: railDiff, hashCells: A.road.hash.size, heapMB: Math.round(process.memoryUsage().heapUsed / 1e6) }));
 console.log(ok ? 'LONGROAD PASS' : 'LONGROAD FAIL');
 process.exit(ok ? 0 : 1);

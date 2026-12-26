@@ -94,7 +94,7 @@ vec3 atmosphereK(vec3 col, vec3 viewPos, float k){
 const SIG = new Map();
 function codeSig(extra) {
   const parts = [];
-  for (const k of Object.keys(extra).sort()) parts.push(k + ':' + (k === 'uniforms' ? Object.keys(extra[k]).sort().join(',') : String(extra[k])));
+  for (const k of Object.keys(extra).sort()) parts.push(k + ':' + (k === 'uniforms' ? Object.keys(extra[k]).sort().join(',') : k === 'vertexReplace' ? JSON.stringify(extra[k]) : String(extra[k])));
   const str = parts.join('|');
   if (!SIG.has(str)) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } SIG.set(str, (h >>> 0).toString(36)); }
   return SIG.get(str);
@@ -107,6 +107,7 @@ export function patchMaterial(mat, extra = {}, key = 'std') {
     let vs = shader.vertexShader, fs = shader.fragmentShader;
     const wv = extra.worldVarying;
     vs = vs.replace('#include <common>', `#include <common>\n${wv ? 'varying vec3 vWPos; varying vec3 vWNormal;' : ''}\nuniform float uTime;\n${extra.vertexPars || ''}`);
+    if (extra.vertexReplace) for (const [a, b] of extra.vertexReplace) vs = vs.replace(a, b);
     if (extra.vertexMain) vs = vs.replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertexMain}`);
     if (wv) {
       vs = vs.replace('#include <project_vertex>', `#include <project_vertex>

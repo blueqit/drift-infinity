@@ -1,7 +1,7 @@
 // World: road + terrain combined. Answers ground queries for physics and
 // final terrain heights (road carved in) for the mesh builder. Pure JS.
 import { TerrainBase, BIOMES } from './terrain.js';
-import { Road, DS, HALF_W, SHOULDER, EDGE, VERGE, RAIL_OFF } from './road.js';
+import { Road, DS, HALF_W, SHOULDER, EDGE, VERGE, RAIL_OFF, WALL_OFF } from './road.js';
 import { clamp, lerp, smoothstep } from '../util.js';
 
 export const SURF = { ASPHALT: 0, GRAVEL: 1, GRASS: 2, SAND: 3, ROCK: 4, DIRT: 5 };
@@ -39,6 +39,7 @@ export class World {
     this.surfRoll = SURF_ROLL.slice();
     this.wet = 0; this.snow = 0;
     this.railOffset = RAIL_OFF;
+    this.wallOffset = WALL_OFF; // invisible road-edge wall (delineator line) where there is no guardrail
   }
 
   // weather -> tyre grip / rolling resistance on every surface
@@ -139,4 +140,4 @@ export class World {
   }
 }
 
-export { DS, HALF_W, SHOULDER, EDGE, VERGE, RAIL_OFF };
+export { DS, HALF_W, SHOULDER, EDGE, VERGE, RAIL_OFF, WALL_OFF };

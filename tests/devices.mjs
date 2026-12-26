@@ -131,6 +131,7 @@ const tap = async (sel) => { if (touch) { const c = await center(sel); await tou
 const press = async (sel) => { await tap(sel); };
 const ff = (s) => p.evaluate((s) => window.__game.fastForward(s), s);
 
+await p.addInitScript(() => { localStorage.setItem('driftinf.install.v1', 'dismissed'); }); // first-launch install guide must not cover the menu
 await p.goto('http://localhost:8080/drift-infinity/');
 await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 110000, polling: 500 });
 await p.addStyleTag({ content: '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}' });

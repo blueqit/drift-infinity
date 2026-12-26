@@ -1,4 +1,4 @@
-// Drift Infinity v2 — main orchestrator: renderer, procedural textures,
+// Infinity Drift v4 — main orchestrator: renderer, procedural textures,
 // streaming world (terrain, vegetation, grass, road), weather + sky, physics,
 // car systems (lights, indicators, hazards, wipers, horn), game modes,
 // cameras, photo mode, audio and UI.
@@ -14,11 +14,12 @@ import { TextureFactory } from './render/textures.js';
 import { Sky, TOD_PRESETS } from './render/sky.js';
 import { TerrainManager } from './render/terrainMesh.js';
 import { RoadManager } from './render/roadMesh.js';
-import { makePropMaterials } from './render/props.js';
+import { makePropMaterials, makeTreeGeometries, makeUnderstorey, makeRockGeometry } from './render/props.js';
+import { TreeImpostors } from './render/impostors.js';
 import { VehicleModel } from './render/vehicles.js';
 import { Cockpit, INTERIOR } from './render/cockpit.js';
 import { Traffic } from './game/traffic.js';
-import { Smoke, SkidMarks } from './render/effects.js';
+import { Smoke, SkidMarks, Sparks } from './render/effects.js';
 import { Grass } from './render/grass.js';
 import { WeatherFx } from './render/weatherFx.js';
 import { Post } from './render/post.js';
@@ -33,6 +34,12 @@ import { clamp, lerp, smoothstep } from './util.js';
 
 const SPAWN_F = 200;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+
+// PWA install: Chrome fires beforeinstallprompt once, possibly before the game
+// has finished loading, so keep it from the start (used by the install guide)
+window.__installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installEvt = e; dispatchEvent(new Event('installready')); });
+addEventListener('appinstalled', () => { window.__installEvt = null; window.__installed = true; dispatchEvent(new Event('installready')); });
 
 class Game {
   constructor() {
@@ -82,14 +89,20 @@ class Game {
     this.setProgress(0.05, t('loadTextures'));
     await nextFrame();
     this.texFactory = new TextureFactory(renderer);
-    this.texSize = s.gfx.texSize || 1024;
-    setTextures(await this.texFactory.build(this.texSize, async (f) => { this.setProgress(0.05 + f * 0.3); await nextFrame(); }));
+    this.texSize = s.gfx.texSize || 1024; this.photoTex = s.gfx.photoTex ?? 512;
+    setTextures(await this.texFactory.build(this.texSize, async (f) => { this.setProgress(0.05 + f * 0.3); await nextFrame(); }, { photo: this.photoTex }));
     this.post = new Post(renderer);
     this.propMats = makePropMaterials();
+    // vegetation geometry is shared by every world; tree impostor atlas baked once
+    this.vegShared = { treeGeos: makeTreeGeometries(), under: makeUnderstorey(), rockGeo: makeRockGeometry() };
+    this.impCell = (s.gfx.texSize || 1024) <= 512 && s.preset === 'low' ? 128 : 256;
+    this.impostors = new TreeImpostors(renderer, this.vegShared.treeGeos, this.propMats, this.impCell);
     this.sky = new Sky(renderer, this.scene);
     this.rig = new CameraRig(this.camera, null, this.canvas);
     this.makeCar(this.settings.vehicle);
     this.smoke = new Smoke(this.scene, 500);
+    this.sparks = new Sparks(this.scene, 320);
+    this.scrapes = [];
     this.skids = new SkidMarks(this.scene, 3500);
     this.tracks = new SkidMarks(this.scene, 2500, [0.16, 0.12, 0.08], 0.55);
     this.grass = new Grass(renderer, this.scene);
@@ -111,8 +124,8 @@ class Game {
     this.setProgress(0.36, t('loading'));
     await this.buildWorld(s.seed, true);
     this.applyGraphics();
-    this.applyTimeOfDay();
-    this.applyWeather();
+    this.applyTimeOfDay(true);
+    this.applyWeather(true);
     this.cockpit.redraw(s.lang, s.units);
     this.toMenu();
     this.setProgress(1, t('ready'));
@@ -120,11 +133,7 @@ class Game {
     this.last = performance.now();
     renderer.setAnimationLoop(() => this.frame());
     this.registerSW();
-    addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault(); this.installEvt = e;
-      const b = document.getElementById('installBtn'); b.classList.remove('hidden');
-      b.onclick = async () => { b.classList.add('hidden'); this.installEvt.prompt(); };
-    });
+    this.ui.initInstall();
   }
 
   // ---------- world ----------
@@ -138,7 +147,8 @@ class Game {
     this.world.ensureRoad(4000);
     this.weather = new WeatherSystem(seed);
     this.weather.setForced(this.settings.weather);
-    this.terrain = new TerrainManager(this.scene, this.world, this.propMats);
+    this.terrain = new TerrainManager(this.scene, this.world, this.propMats, this.vegShared);
+    this.terrain.impostors = this.impostors;
     this.roads = new RoadManager(this.scene, this.world, this.propMats);
     this.rig.world = this.world;
     this.applyQualityToManagers();
@@ -168,7 +178,7 @@ class Game {
   }
   async newWorld(seed) {
     await this.buildWorld(seed, false);
-    this.applyWeather();
+    this.applyWeather(true);
     this.toMenu();
   }
 
@@ -208,20 +218,45 @@ class Game {
   }
 
   // build the player's vehicle (exterior + its own interior) and point the cameras at it
-  makeCar(id) {
+  // deferCockpit: in the garage the interior is not visible, so a part change
+  // rebuilds only the exterior (fast) and the cockpit is rebuilt on leaving
+  makeCar(id, deferCockpit = false) {
     if (this.car3d) {
       this.scene.remove(this.car3d.root);
-      this.cockpit.dispose(); this.car3d.dispose();
+      if (!(deferCockpit && this.cockpit)) this.cockpit.dispose();
+      this.car3d.dispose();
     }
-    this.car3d = new VehicleModel(id, this.tune.paint);
+    this.car3d = new VehicleModel(id, this.tune.paint, { parts: this.tune.parts });
     this.scene.add(this.car3d.root);
+    if (deferCockpit && this.cockpit) { this.cockpitStale = true; this.audio.setProfile(this.car3d.id, this.car3d.p.engineProfile); return; }
+    this.buildCockpit();
+  }
+  ensureCockpit() { if (this.cockpitStale) this.buildCockpit(); }
+  buildCockpit() {
+    if (this.cockpitStale && this.cockpit) this.cockpit.dispose();
+    this.cockpitStale = false;
     this.cockpit = new Cockpit(this.renderer, this.car3d);
     this.car3d.body.add(this.cockpit.root);
     const I = INTERIOR[this.car3d.id], sz = this.car3d.p.size;
     this.rig.setVehicle({ eye: this.cockpit.eye, hood: I.hood, size: sz });
     if (this.settings.gfx) this.cockpit.setMirror(this.settings.gfx.mirrors, this.settings.gfx.resScale);
     this.cockpit.redraw(this.settings.lang, this.settings.units);
-    this.audio.setProfile(this.car3d.id);
+    this.audio.setProfile(this.car3d.id, this.car3d.p.engineProfile);
+  }
+  // garage: change one part, rebuild the car model at once (physics follows)
+  setPart(slot, opt) {
+    this.tune.parts = { ...(this.tune.parts || {}), [slot]: opt };
+    this.saveTune();
+    this.vehicle.setTune(this.tune);
+    this.rebuildCar();
+  }
+  rebuildCar() {
+    const t0 = performance.now();
+    this.makeCar(this.car3d.id, this.state === 'garage');
+    this.updateCameraVisibility();
+    if (this.state === 'garage') { this.cockpit.root.visible = false; this.car3d.setInteriorMode(false); }
+    this.precompile();
+    this.lastRebuildMs = performance.now() - t0;
   }
   carScale() { const sz = this.car3d && this.car3d.p.size; return sz ? Math.max(1, Math.max(sz.len / 4.6, sz.height / 1.6)) : 1; }
   switchVehicle(id) {
@@ -235,6 +270,7 @@ class Game {
     this.placeCar(Math.max(2, f));
     this.updateCameraVisibility();
     if (this.rig.mode === 'orbit') this.rig.orbit.dist = (this.state === 'garage' ? 6.2 : 7.2) * this.carScale();
+    this._gv = null;
     this.precompile();
   }
   // compile every shader the frame can need now (cockpit, beams, traffic) so the
@@ -276,7 +312,7 @@ class Game {
   // ---------- settings application ----------
   applyQualityToManagers() {
     const g = this.settings.gfx;
-    const q = { drawDist: g.drawDist, treeDist: g.treeDist ?? 450, treeDensity: g.treeDensity, shadows: g.shadows, treeHQ: g.treeHQ ?? 280, understorey: g.understorey ?? true };
+    const q = { drawDist: g.drawDist, treeDist: g.treeDist ?? 450, treeDensity: g.treeDensity, shadows: g.shadows, treeHQ: g.treeHQ ?? 280, understorey: g.understorey ?? true, lqDist: g.lqDist ?? 0, macroDist: g.macroDist ?? 520 };
     if (this.terrain) this.terrain.setQuality(q);
     if (this.roads) this.roads.setQuality(q);
     this.sky.setDrawDistance(g.drawDist);
@@ -298,6 +334,7 @@ class Game {
     this.post.configure({ enabled: g.post, bloom: g.bloom, ssao: g.ssao && g.post, samples: g.post ? (g.msaa || 0) : 0 });
     this.smoke.setMax(g.particles);
     this.smoke.enabled = g.particles > 0;
+    this.sparks.setMax(Math.max(90, Math.round(g.particles * 1.2)));
     this.cockpit.setMirror(g.mirrors, g.resScale);
     const [gG, gR] = GRASS_LEVELS[g.grass ?? 0] || [0, 0];
     if (this.grassLevel !== g.grass) { this.grass.setQuality(gG, gR); this.grassLevel = g.grass; if (this.vehicle) this.grass.updateMap(new THREE.Vector3(...this.vehicle.pos), true); }
@@ -306,23 +343,28 @@ class Game {
     U.uDetail.value = g.detail ?? 1;
     this.physDt = 1 / (g.physicsHz || 240);
     this.dynScale = 1;
+    this._aqGrass = undefined;
+    if (this.aq && this.aq.level) this.applyAdaptive();
     this.scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
     this.resize();
     // texture resolution follows the preset (regenerated on the GPU)
-    if ((g.texSize || 1024) !== this.texSize && this.texFactory) {
-      this.texSize = g.texSize || 1024;
+    if (((g.texSize || 1024) !== this.texSize || (g.photoTex ?? 512) !== this.photoTex) && this.texFactory) {
+      this.texSize = g.texSize || 1024; this.photoTex = g.photoTex ?? 512;
       const old = { ...this.texFactory.tex };
-      setTextures(await this.texFactory.build(this.texSize));
+      setTextures(await this.texFactory.build(this.texSize, null, { photo: this.photoTex }));
       for (const tx of Object.values(old)) if (tx && tx.dispose && !Object.values(this.texFactory.tex).includes(tx)) tx.dispose();
     }
   }
-  applyTimeOfDay() {
+  // Picking a time of day glides the clock forward to it over a few seconds
+  // (sun, sky, light and fog follow continuously) instead of jumping there.
+  applyTimeOfDay(instant = false) {
     const tod = this.settings.timeOfDay;
-    if (tod !== 'cycle') this.hour = TOD_PRESETS[tod];
+    if (tod !== 'cycle') { this.hourTarget = TOD_PRESETS[tod]; if (instant) this.hour = this.hourTarget; } else this.hourTarget = null;
   }
-  applyWeather() {
+  // a chosen weather builds up / clears gradually (instant only at load)
+  applyWeather(instant = false) {
     if (this.weather) this.weather.setForced(this.settings.weather);
-    if (this.weather && this.settings.weather !== 'auto') this.weather.setState(this.settings.weather, true);
+    if (this.weather && this.settings.weather !== 'auto') this.weather.setState(this.settings.weather, instant);
   }
   applyTune() {
     this.vehicle.setTune(this.tune);
@@ -364,7 +406,7 @@ class Game {
     this.car3d.setInteriorMode(false);
     this.cockpit.root.visible = false;
     this.input.enabled = true;
-    this.audio.horn(false);
+    this.audio.horn(false); this.audio.scrape(0, true);
     this.sys.ind = 0; this.sys.hazard = false;
     this.ui.refreshBest();
   }
@@ -380,7 +422,7 @@ class Game {
     this.placeCar(SPAWN_F);
     this.rig.setMode(this.settings.camera);
     this.updateCameraVisibility();
-    this.skids.clear(); this.tracks.clear(); this.smoke.clear();
+    this.skids.clear(); this.tracks.clear(); this.smoke.clear(); this.sparks.clear();
     this.distStart = SPAWN_F;
     this.trip = 0;
     this.playTime = 0;
@@ -393,7 +435,7 @@ class Game {
   pause() {
     if (this.state !== 'playing') return;
     this.state = 'paused';
-    this.audio.horn(false);
+    this.audio.horn(false); this.audio.scrape(0, true);
     this.ui.show('pause');
   }
   resume() { this.ui.hide('pause'); this.state = 'playing'; this.last = performance.now(); }
@@ -404,8 +446,26 @@ class Game {
     this.rig.setMode('orbit');
     this.rig.orbit.dist = 6.2 * this.carScale(); this.rig.orbit.pitch = 0.1; this.rig.orbit.auto = true;
     this.cockpit.root.visible = false; this.car3d.setInteriorMode(false);
+    this._gv = null; this.frameGarageView();
+  }
+  // live preview: shift the projection so the car sits in the middle of the
+  // part of the screen the garage panel leaves free, and back off a little
+  frameGarageView() {
+    const panel = document.querySelector('#garage .side-panel');
+    const W = innerWidth, H = innerHeight;
+    const r = panel ? panel.getBoundingClientRect() : null;
+    const pw = r && r.width < W * 0.98 ? r.width : 0;
+    const left = r && r.left < W / 2; // RTL: panel on the left
+    const key = W + 'x' + H + ':' + pw + ':' + left;
+    if (key === this._gv) return;
+    this._gv = key;
+    const xc = left ? pw + (W - pw) / 2 : (W - pw) / 2;
+    this.garageShift = pw > 0 ? (W / 2 - xc) / W : 0; // applied (with a glide) by the view framing in updateVisuals
+    this.rig.orbit.dist = 6.2 * this.carScale() * clamp((0.62 * W) / Math.max(1, W - pw), 1, 1.6);
   }
   closeGarage() {
+    this.garageShift = 0; this._gv = null;
+    this.ensureCockpit(); this.precompile();
     if (this.garageFrom === 'paused' || this.garageFrom === 'playing') {
       this.state = 'paused'; this.ui.show('pause');
       this.rig.setMode(this.settings.camera); this.updateCameraVisibility();
@@ -434,6 +494,7 @@ class Game {
   }
   capturePhoto() { this.captureNext = true; }
   updateCameraVisibility() {
+    if (this.state !== 'garage') this.ensureCockpit();
     const inside = this.rig.mode === 'cockpit';
     this.cockpit.root.visible = inside;
     this.car3d.setInteriorMode(inside);
@@ -463,6 +524,7 @@ class Game {
       if (this._fpsT >= 0.5) { this.fpsAvg = this._fpsN / this._fpsT; this._fpsN = 0; this._fpsT = 0; }
     }
     this.frameMs = (this.frameMs || 0) * 0.9 + 0.1 * Math.min(dt, 1) * 1000;
+    if (this.state === 'garage' && (this._gvT = (this._gvT || 0) + dt) > 0.25) { this._gvT = 0; this.frameGarageView(); }
     dt = Math.min(dt, 0.1);
     this.frameCount = (this.frameCount || 0) + 1;
     this.renderer.info.reset();
@@ -600,10 +662,13 @@ class Game {
     this.acc = Math.min((this.acc || 0) + dt, 0.1);
     let steps = 0, maxImpact = 0;
     const shiftUp = inp.shiftUp, shiftDown = inp.shiftDown;
+    const scr = this.scrapes; scr.length = 0;
     while (this.acc >= h && steps < 30) {
       this.prev.pos = v.pos.slice(); this.prev.q = v.q.slice();
       v.step(h, { ...inp, shiftUp: steps === 0 && shiftUp, shiftDown: steps === 0 && shiftDown }, opts);
       maxImpact = Math.max(maxImpact, v.impact);
+      // barrier / ground scrapes of this substep (sparks, scrape sound)
+      if (v.contacts) for (const c of v.contacts) if (scr.length < 24 && (c.kind !== 'wall' || c.slide > 1)) scr.push({ ...c, h });
       this.acc -= h;
       steps++;
     }
@@ -611,7 +676,11 @@ class Game {
     if (this.traffic && v.impact > maxImpact) maxImpact = v.impact;
     this.lastImpact = maxImpact;
     this.lastInput = inp;
-    if (maxImpact > 1.2 && this.state === 'playing') this.audio.impact(maxImpact);
+    if (maxImpact > 1.2 && this.state === 'playing') {
+      this.audio.impact(maxImpact);
+      if (scr.some((c) => c.kind === 'rail') && maxImpact > 2) this.audio.clang(maxImpact);
+    }
+    this.emitScrapes(dt);
     if (v.p.vehicle === 'truck' && this.state === 'playing') {
       const bk = inp.brake || 0;
       if ((this._brakeHeld || 0) > 0.4 && bk < 0.1 && v.speed < 12) this.audio.airBrake();
@@ -647,6 +716,36 @@ class Game {
     this.world.setWeather(this.weather.roadWet, this.weather.roadSnow);
   }
 
+  // sparks where metal scrapes metal (guardrails) or the body grinds on the
+  // road, dust where the car rubs along the invisible edge; scrape sound
+  emitScrapes(dt) {
+    const v = this.vehicle, scr = this.scrapes;
+    let metal = 0, rub = 0;
+    const n = Math.max(1, scr.length);
+    for (const c of scr) {
+      const lvl = clamp((c.slide - 1.5) / 18, 0, 1);
+      if (c.kind === 'rail' || c.kind === 'ground') metal = Math.max(metal, lvl); else rub = Math.max(rub, lvl);
+      if (this.state !== 'playing' && this.state !== 'menu') continue;
+      if (c.kind === 'rail' || (c.kind === 'ground' && c.slide > 6)) {
+        const rate = (c.kind === 'rail' ? 420 : 160) * clamp((c.slide - 2) / 14, 0, 1.4) / n;
+        const cnt = Math.floor(rate * dt + Math.random());
+        for (let k = 0; k < cnt; k++) {
+          const sp = 0.35 + Math.random() * 0.5;
+          this.sparks.emit(c.x, c.y + 0.05 + Math.random() * 0.25, c.z,
+            v.vel[0] * sp + c.nx * (0.8 + Math.random() * 2.5) + (Math.random() - 0.5) * 3,
+            1 + Math.random() * 3.2,
+            v.vel[2] * sp + c.nz * (0.8 + Math.random() * 2.5) + (Math.random() - 0.5) * 3,
+            c.kind === 'ground' ? c.y : c.y - 0.45);
+        }
+      } else if (c.kind === 'wall' && this.smoke.enabled && Math.random() < dt * 14 * clamp(c.slide / 10, 0, 1)) {
+        const W = this.weather;
+        this.smoke.emit(c.x, c.y + 0.1, c.z, v.vel[0] * 0.2, 0.5, v.vel[2] * 0.2, 0.9, 0.28 * (1 - W.roadWet * 0.7), [0.55, 0.5, 0.42]);
+      }
+    }
+    if (this.state === 'playing') this.audio.scrape(Math.max(metal, rub * 0.8), metal >= rub);
+    else this.audio.scrape(0, true);
+  }
+
   onDriftEvent(e) {
     if (e.type === 'bank' && e.points > 0) {
       const word = e.points > 25000 ? t('insane') : e.points > 8000 ? t('great') : t('smooth');
@@ -671,7 +770,13 @@ class Game {
 
   updateVisuals(dt, ctl, running) {
     const v = this.vehicle, s = this.settings, W = this.weather;
-    if (s.timeOfDay === 'cycle' && running) this.hour = (this.hour + dt * (24 / ((s.cycleMinutes || 24) * 60))) % 24;
+    if (s.timeOfDay === 'cycle') { if (running) this.hour = (this.hour + dt * (24 / ((s.cycleMinutes || 24) * 60))) % 24; } else if (this.hourTarget != null && this.hour !== this.hourTarget) {
+      // forward through the day toward the chosen time, eased, at most ~5 s
+      let d = (this.hourTarget - this.hour + 24) % 24;
+      if (d > 23.98) d = 0;
+      const step = Math.max(dt * 0.25, d * (1 - Math.exp(-dt * 0.9)));
+      this.hour = d <= step ? this.hourTarget : (this.hour + step) % 24;
+    }
     U.uTime.value += dt;
     // weather uniforms
     U.uWet.value = W.roadWet; U.uSnowCover.value = W.snowCover; U.uRain.value = W.rainAmt; U.uWind.value = W.p.wind;
@@ -736,7 +841,8 @@ class Game {
     this.cockpit.rainMesh.visible = this.cockpit.root.visible && this.cockpit.rainU.uRainW.value > 0.004;
     // world streaming
     const budget = this.state === 'menu' ? 3 : 4;
-    this.terrain.update(pos[0], pos[2], budget);
+    const fw = v.axis(2);
+    this.terrain.update(pos[0], pos[2], budget, false, fw[0], fw[2]);
     this.roads.update(pos[0], pos[2], f, 2.5);
     // grass + weather visuals
     this.grass.updateMap(this.camera.position);
@@ -769,7 +875,7 @@ class Game {
       if (s.showMap && this.mapT <= 0) { this.mapT = 0.08; this.ui.drawMinimap(this.world, v, f); }
     }
     // menu framing
-    const shift = this.state === 'menu' ? (document.documentElement.dir === 'rtl' ? 1 : -1) * 0.2 : 0;
+    const shift = this.state === 'menu' ? (document.documentElement.dir === 'rtl' ? 1 : -1) * 0.2 : this.state === 'garage' ? (this.garageShift || 0) : 0;
     this.viewShift = lerp(this.viewShift || 0, shift, 1 - Math.exp(-dt * 4));
     if (Math.abs(this.viewShift) > 0.002) {
       const Wd = innerWidth, H = innerHeight;
@@ -857,30 +963,72 @@ class Game {
       }
     }
     this.smoke.update(running ? dt : 0, light, amb);
+    this.sparks.update(running ? dt : 0);
   }
 
-  // dynamic resolution, then automatic preset downgrade if still too slow
+  // Adaptive quality aiming at a steady 60 fps (v4). A ladder of steps, each
+  // cheaper than the last: resolution first (least visible), then shadow map
+  // size, grass and the near tree band, then draw distance; the named preset
+  // only drops when the whole ladder is used. Steps go back up slowly when
+  // there is headroom, and a step that had to be undone soon after going up is
+  // not retried for a minute (no oscillation).
   adaptiveQuality(dt) {
     if (this.state !== 'playing') return;
-    // dynamic resolution: drop the pixel ratio quickly when frames run long,
-    // raise it slowly when there is headroom (phones may go down to half)
-    const floor = isMobile ? 0.5 : 0.6;
-    this.lowT = this.fpsAvg < 48 ? (this.lowT || 0) + dt : 0;
-    this.highT = this.fpsAvg > 58 ? (this.highT || 0) + dt : 0;
-    if (this.lowT > 1.5 && this.dynScale > floor) { this.dynScale = Math.max(floor, this.dynScale - (this.fpsAvg < 30 ? 0.15 : 0.08)); this.lowT = 0; this.resize(); }
-    if (this.highT > 5 && this.dynScale < 1) { this.dynScale = Math.min(1, this.dynScale + 0.05); this.highT = 0; this.resize(); }
     const s = this.settings;
+    const L = this.aq || (this.aq = { level: 0, lowT: 0, highT: 0, upAt: -1e9, block: 0, t: 0 });
+    L.t += dt;
+    const fps = this.fpsAvg;
+    const mob = isMobile;
+    const ladder = mob ? [1, 0.9, 0.8, 0.72, 0.64, 0.56, 0.5] : [1, 0.92, 0.84, 0.76, 0.68, 0.6];
+    const maxLevel = ladder.length - 1 + 3; // + shadows/grass/trees, draw distance, particles
+    L.lowT = fps < 55 ? L.lowT + dt : Math.max(0, L.lowT - dt * 0.5);
+    L.highT = fps > 58.5 ? L.highT + dt : 0;
+    if (L.block > 0) L.block -= dt;
+    let changed = false;
+    if (L.lowT > (fps < 40 ? 0.8 : 1.6) && L.level < maxLevel && (this.playTime || 0) > 2) {
+      L.level += fps < 35 && L.level < ladder.length - 2 ? 2 : 1;
+      L.level = Math.min(L.level, maxLevel);
+      L.lowT = 0; changed = true;
+      if (L.t - L.upAt < 20) L.block = 60;
+    } else if (L.highT > 7 && L.level > 0 && L.block <= 0) {
+      L.level--; L.highT = 0; L.upAt = L.t; changed = true;
+    }
+    if (changed) this.applyAdaptive();
     if (!s.autoQuality || (this.playTime || 0) < 6) return;
-    this.slowT = this.fpsAvg < 32 && this.dynScale <= floor + 0.01 ? (this.slowT || 0) + dt : 0;
+    this.slowT = fps < 30 && L.level >= maxLevel ? (this.slowT || 0) + dt : 0;
     const idx = PRESET_ORDER.indexOf(s.preset);
     if (this.slowT > 5 && idx > 0) {
       this.slowT = 0;
       s.preset = PRESET_ORDER[idx - 1];
       s.gfx = { ...PRESETS[s.preset] };
       this.saveSettings();
+      L.level = 2;
       this.applyGraphics();
       this.ui.toast(`${t('qualityLowered')}: ${t(s.preset)}`, 2400);
     }
+  }
+  // map the adaptive level onto the renderer / world settings
+  applyAdaptive() {
+    const L = this.aq || { level: 0 };
+    const ladder = isMobile ? [1, 0.9, 0.8, 0.72, 0.64, 0.56, 0.5] : [1, 0.92, 0.84, 0.76, 0.68, 0.6];
+    const n = ladder.length - 1;
+    const lv = L.level;
+    this.dynScale = ladder[Math.min(lv, n)];
+    const g = this.settings.gfx;
+    const extra = Math.max(0, lv - n); // 1: shadows/grass/near trees, 2: + draw distance, 3: + particles
+    const sh = this.sky.sun.shadow;
+    const res = extra >= 1 ? Math.max(512, (g.shadowRes || 2048) / 2) : (g.shadowRes || 2048);
+    if (g.shadows && sh.mapSize.x !== res) { sh.mapSize.set(res, res); if (sh.map) { sh.map.dispose(); sh.map = null; } }
+    const [gG, gR] = GRASS_LEVELS[Math.max(0, (g.grass ?? 0) - (extra >= 1 ? 1 : 0))] || [0, 0];
+    const gl = (g.grass ?? 0) * 10 + (extra >= 1 ? 1 : 0);
+    if (this._aqGrass !== gl) { this._aqGrass = gl; this.grass.setQuality(gG, gR); this.grass.updateMap(new THREE.Vector3(...this.vehicle.pos), true); }
+    if (this.terrain) {
+      this.terrain.treeHQ = (g.treeHQ ?? 280) * (extra >= 1 ? 0.6 : 1);
+      const dd = g.drawDist * (extra >= 2 ? 0.82 : 1);
+      if (this.terrain.drawDist !== dd) { this.terrain.drawDist = dd; this.roads.drawDist = dd; }
+    }
+    this.smoke.setMax(Math.round(g.particles * (extra >= 3 ? 0.5 : 1)));
+    this.resize();
   }
 
   // ---------- service worker ----------
@@ -960,4 +1108,5 @@ class Game {
 const game = new Game();
 game.THREE = THREE;
 window.__game = game;
+game.PRESETS = PRESETS;
 game.init().catch((e) => { console.error(e); const h = document.querySelector('#loading .hint'); if (h) h.textContent = 'Error: ' + e.message; });
