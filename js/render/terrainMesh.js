@@ -1,7 +1,7 @@
 // Streaming terrain tiles (LOD rings, skirts), vegetation and rocks.
 // Tiles are generated incrementally (generators) under a per-frame time budget.
 import * as THREE from '../../vendor/three.module.min.js';
-import { patchMaterial, BUMP_GLSL } from './shaders.js';
+import { patchMaterial, BUMP_GLSL, U } from './shaders.js';
 import { BIOMES } from '../world/terrain.js';
 import { EDGE, VERGE, HALF_W } from '../world/road.js';
 import { Road } from '../world/road.js';
@@ -112,10 +112,12 @@ export class TerrainManager {
     this.shadows = q.shadows;
   }
 
+  // mesh resolution by distance; lighter on low-detail presets (phones)
   lodFor(d) {
-    if (d < 280) return 64;
-    if (d < 600) return 32;
-    return 16;
+    const lite = (U.uDetail.value ?? 1) < 0.8;
+    if (d < (lite ? 180 : 280)) return lite ? 48 : 64;
+    if (d < 600) return lite ? 24 : 32;
+    return lite ? 12 : 16;
   }
 
   // Build or refresh the tile set around (cx, cz). Returns true if all done.

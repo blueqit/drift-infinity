@@ -4,23 +4,29 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 const which = process.argv[2] || 'all';
-const out = process.argv[3] || '/workspace/work/shots_v2';
+const out = process.argv[3] || '/workspace/work/shots_v3';
 mkdirSync(out, { recursive: true });
 const PHONE = { w: 844, h: 390, dpr: 3, touch: true, preset: 'low', gfx: { resScale: 0.5, grass: 1, treeHQ: 120, understorey: true, cloudQ: 2 } };
+const V = (vehicle) => ({ settings: { vehicle, traffic: 'off' } });
 export const SHOTS = {
-  menu_fa: { lang: 'fa', w: 1280, h: 720, wait: 6 },
-  menu_en: { lang: 'en', w: 1280, h: 720, wait: 6 },
-  desktop_settings: { lang: 'en', w: 1920, h: 1080, preset: 'low', wait: 3, js2: 'g.ui.openSettings();' },
-  cockpit_day_forest: { mode: 'free', cam: 'cockpit', hour: 11, weather: 'clear', biome: 0, speed: 16, w: 1280, h: 720, wait: 8 },
-  cockpit_rain_night_wipers: { mode: 'free', cam: 'cockpit', hour: 22.5, weather: 'rain', biome: 4, speed: 14, w: 1280, h: 720, wait: 8,
-    js: "g.sys.lights = 1; g.sys.wipers = 'fast'; g.fastForward(0.4);" },
-  // autopilot drifts until a slide is under way (smoke + score), then keeps driving through the capture
-  chase_drift_desert_dirt: { mode: 'drift', cam: 'chase', hour: 16.5, weather: 'clear', biome: 2, speed: 18, w: 1280, h: 720, wait: 2,
-    js: 'g.autopilot = true; g.ai.drift = true; g.ai.maxSpeed = 21; g.fastForward(2.5); for (let k = 0; k < 6; k++) { if (g.ai.phase === "grip") { const fr = g.world.road.frameAt(g.vehicle.wheels[0].hint + 15, {}); g.ai.phase = "entry"; g.ai.forceHold = true; g.ai.timer = 0; g.ai.dir = fr.k < 0 ? -1 : 1; } let hit = false; for (let i = 0; i < 25; i++) { g.fastForward(0.1); if (g.drift.active && g.drift.angle > 18 && g.drift.current > 40) { hit = true; break; } } if (hit) break; g.fastForward(1.5); }' },
-  snow_mountain: { mode: 'free', cam: 'chase', hour: 13, weather: 'snow', biome: 1, speed: 14, w: 1280, h: 720, wait: 8 },
-  lake: { mode: 'free', cam: 'chase', hour: 15.5, weather: 'clear', biome: 3, speed: 14, w: 1280, h: 720, wait: 8 },
-  mobile_hud_fa: { ...PHONE, lang: 'fa', mode: 'free', cam: 'chase', hour: 10, weather: 'cloudy', biome: 4, speed: 18, wait: 6, settings: { controls: { touchMode: 'buttons' } } },
-  mobile_hud_en: { ...PHONE, lang: 'en', mode: 'free', cam: 'cockpit', hour: 15, weather: 'clear', biome: 0, speed: 18, wait: 6, settings: { controls: { touchMode: 'buttons' } } },
+  // per vehicle: one chase + one cockpit, across times of day and weathers
+  chase_supercar_day: { ...V('supercar'), mode: 'free', cam: 'chase', hour: 11, weather: 'clear', biome: 0, speed: 16, w: 1280, h: 720, wait: 4 },
+  cockpit_supercar_night_glarefix: { ...V('supercar'), mode: 'free', cam: 'cockpit', hour: 22.5, weather: 'clear', biome: 4, speed: 14, w: 1280, h: 720, wait: 4, js: 'g.sys.lights = 1;' },
+  chase_supercar_night: { ...V('supercar'), mode: 'free', cam: 'chase', hour: 23, weather: 'clear', biome: 4, speed: 14, w: 1280, h: 720, wait: 4, js: 'g.sys.lights = 1;' },
+  chase_truck_dusk_rain: { ...V('truck'), mode: 'free', cam: 'chase', hour: 17.6, weather: 'rain', biome: 4, speed: 12, w: 1280, h: 720, wait: 4, js: 'g.sys.lights = 1;' },
+  cockpit_truck_night_rain: { ...V('truck'), mode: 'free', cam: 'cockpit', hour: 22.8, weather: 'rain', biome: 0, speed: 12, w: 1280, h: 720, wait: 4, js: "g.sys.lights = 1; g.sys.wipers = 'fast'; g.fastForward(0.4);" },
+  chase_truck_night: { ...V('truck'), mode: 'free', cam: 'chase', hour: 23, weather: 'clear', biome: 0, speed: 12, w: 1280, h: 720, wait: 4, js: 'g.sys.lights = 1;' },
+  chase_rally_desert_dirt: { ...V('rally'), mode: 'free', cam: 'chase', hour: 15.5, weather: 'clear', biome: 2, speed: 16, w: 1280, h: 720, wait: 4 },
+  cockpit_rally_snow: { ...V('rally'), mode: 'free', cam: 'cockpit', hour: 12.5, weather: 'snow', biome: 1, speed: 12, w: 1280, h: 720, wait: 4 },
+  chase_muscle_sunset: { ...V('muscle'), mode: 'free', cam: 'chase', hour: 17.35, weather: 'clear', biome: 3, speed: 16, w: 1280, h: 720, wait: 4 },
+  cockpit_muscle_dawn_fog: { ...V('muscle'), mode: 'free', cam: 'cockpit', hour: 6.9, weather: 'fog', biome: 4, speed: 14, w: 1280, h: 720, wait: 4, js: 'g.sys.lights = 1;' },
+  chase_suv_snow: { ...V('suv'), mode: 'free', cam: 'chase', hour: 13, weather: 'snow', biome: 1, speed: 12, w: 1280, h: 720, wait: 4 },
+  cockpit_suv_dawn_rain: { ...V('suv'), mode: 'free', cam: 'cockpit', hour: 7.2, weather: 'rain', biome: 0, speed: 12, w: 1280, h: 720, wait: 4, js: "g.sys.wipers = 'slow'; g.fastForward(0.4);" },
+  traffic_day: { settings: { vehicle: 'supercar', traffic: 'normal' }, mode: 'free', cam: 'chase', hour: 10.5, weather: 'cloudy', biome: 4, speed: 18, w: 1280, h: 720, wait: 4,
+    js: "g.traffic.setLevel('normal'); for (let k = 0; k < 6; k++) g.traffic.spawn(g.vehicle.wheels[0].hint, true); for (const c of g.traffic.cars) { if (!c.active) continue; c.f = g.vehicle.wheels[0].hint + (c.dir > 0 ? 14 + Math.random() * 30 : 25 + Math.random() * 40); }" },
+  garage_fa: { lang: 'fa', w: 1280, h: 720, wait: 3, js2: "g.ui.openGarage();" },
+  garage_en: { lang: 'en', w: 1280, h: 720, wait: 3, js2: "g.ui.openGarage();", settings: { vehicle: 'rally' } },
+  mobile_hud_fa: { ...PHONE, lang: 'fa', mode: 'free', cam: 'chase', hour: 10, weather: 'cloudy', biome: 4, speed: 18, wait: 4, settings: { controls: { touchMode: 'buttons' }, vehicle: 'muscle', traffic: 'off' } },
 };
 const names = which === 'all' ? Object.keys(SHOTS) : which.split(',');
 let bad = 0;

@@ -128,11 +128,123 @@ ok('minimap renders', await p.evaluate(() => { const g = window.__game; g.ui.dra
 await p.evaluate(() => { const g = window.__game; g.ui.hide('results'); g.startMode('drift'); g.autopilot = true; g.ai.drift = true; g.ai.maxSpeed = 38; for (let i = 0; i < 12; i++) g.fastForward(5); });
 const dr = await p.evaluate(() => { const g = window.__game; const tot = g.drift.total; document.getElementById('quitBtn').click(); return { tot, best: JSON.parse(localStorage.getItem('driftinf.best.v1') || 'null'), state: g.state }; });
 ok('drift score + best ' + JSON.stringify(dr), dr.tot > 0 && dr.best && dr.best.drift >= dr.tot && dr.state === 'menu');
+// ---- v3: vehicles, interiors, rpm needle in game, glare fix, traffic ----
+const veh = await p.evaluate(async () => {
+  const g = window.__game; g.startMode('free');
+  g.ui.openGarage();
+  const cards = [...document.querySelectorAll('#vehicleCards .vcard')].map((c) => c.dataset.vehicle);
+  const out = { cards, per: {} };
+  for (const id of ['truck', 'rally', 'muscle', 'suv', 'supercar']) {
+    document.querySelector(`#vehicleCards .vcard[data-vehicle="${id}"]`).click();
+    g.ui.hide('garage'); g.closeGarage(); g.resume();
+    g.rig.setMode('cockpit'); g.updateCameraVisibility();
+    g.fastForward(0.5);
+    g.updateVisuals(0.05, g.input.poll(0.05, 0), true);
+    const ang = g.cockpit.needleFor('tach');
+    out.per[id] = { model: g.car3d.id, phys: g.vehicle.p.vehicle, eye: g.cockpit.eye.toArray().map((x) => +x.toFixed(2)), dials: g.cockpit.dials.length, ang: +ang.toFixed(3), tachMax: g.cockpit.tach.max,
+      tune: g.tune.vehicle, saved: JSON.parse(localStorage.getItem('driftinf.settings.v1')).vehicle };
+    g.ui.openGarage();
+  }
+  g.ui.hide('garage'); g.closeGarage(); g.resume();
+  return out;
+});
+ok('garage has 5 vehicle cards ' + veh.cards.join(','), veh.cards.length === 5);
+ok('each vehicle: own model, physics, interior, tach ' + JSON.stringify(veh.per), Object.entries(veh.per).every(([id, v]) => v.model === id && v.phys === id && v.tune === id && v.saved === id && v.dials >= 1 && Number.isFinite(v.ang))
+  && new Set(Object.values(veh.per).map((v) => v.eye.join())).size === 5 && veh.per.truck.tachMax <= 3000 && veh.per.supercar.tachMax >= 8000);
+const needle = await p.evaluate(() => {
+  const g = window.__game; const v = g.vehicle; const bad = [];
+  const A0 = 225 * Math.PI / 180 - Math.PI / 2, A1 = A0 - 270 * Math.PI / 180;
+  for (const rpm of [0, 900, 4000, 7800, 8200, 9800, NaN, Infinity, -500, 3000]) for (const dt of [1 / 60, 0.1, 0.5]) {
+    g.cockpit.update({ dt, speed: 20, rpm, gear: 3, steer: 0 }, 0);
+    const a = g.cockpit.needleFor('tach');
+    if (!Number.isFinite(a) || a > A0 + 1e-6 || a < A1 - 1e-6) bad.push([rpm, dt, a]);
+  }
+  return bad;
+});
+ok('in-game tach needle valid for limiter/NaN/frame spikes ' + JSON.stringify(needle), needle.length === 0);
+const glare = await p.evaluate(() => {
+  const g = window.__game; g.hour = 23; g.settings.timeOfDay = 'night'; g.sys.lights = 2;
+  g.rig.setMode('cockpit'); g.updateCameraVisibility();
+  g.updateVisuals(0.05, g.input.poll(0.05, 0), true);
+  const beamsHidden = g.car3d.beamMeshes.every((b) => !b.visible);
+  // the mirror render hides the car's own exterior (tail / brake lamps) and restores it
+  let hiddenDuring = null;
+  const r = g.renderer.render.bind(g.renderer);
+  g.cockpit.setMirror(true, 1);
+  g.renderer.render = (sc, cam) => { if (cam === g.cockpit.mirrorCam) hiddenDuring = g.car3d.exterior.every((o) => !o.visible); return r(sc, cam); };
+  g.cockpit.renderMirror(g.renderer, g.scene, g.car3d.root, []);
+  g.renderer.render = r;
+  g.cockpit.setMirror(g.settings.gfx.mirrors, 1);
+  const restored = g.car3d.exterior.every((o) => o.visible);
+  const glass = g.car3d.shell.cabin.material[1].visible === false;
+  g.rig.setMode('chase'); g.updateCameraVisibility(); g.updateVisuals(0.05, g.input.poll(0.05, 0), true);
+  const beamsOutside = g.car3d.beamMeshes.some((b) => b.visible);
+  g.sys.lights = null;
+  return { beamsHidden, hiddenDuring, restored, glass, beamsOutside };
+});
+ok('night glare fix: no beams/reflective glass in cockpit, mirror hides own lamps ' + JSON.stringify(glare), glare.beamsHidden && glare.hiddenDuring === true && glare.restored && glare.glass && glare.beamsOutside);
+const tr = await p.evaluate(() => {
+  const g = window.__game; g.traffic.setLevel('normal');
+  const f0 = g.vehicle.wheels[0].hint;
+  for (let k = 0; k < 8; k++) g.traffic.spawn(f0, true);
+  const n0 = g.traffic.cars.filter((c) => c.active).length;
+  // park one car right on top of the player: collision pushes the player out, no NaN
+  const c = g.traffic.cars.find((x) => x.active);
+  c.f = f0 + 1; c.lane = g.vehicle.wheels[0].lateral; c.dir = -1; c.v = 10;
+  g.traffic.update(0.016, g.vehicle, g.camera, 0, true, 0);
+  const hits = g.traffic.hits;
+  g.fastForward(1);
+  // drive far ahead: everything behind despawns
+  for (const x of g.traffic.cars) if (x.active) x.f = f0 - 400;
+  g.traffic.update(0.016, g.vehicle, g.camera, 0, true, 0);
+  const left = g.traffic.cars.filter((x) => x.active && x.f < f0 - 300).length;
+  g.traffic.setLevel('off');
+  return { n0, hits, left, finite: [...g.vehicle.pos, ...g.vehicle.vel].every(Number.isFinite), pool: g.traffic.pool.length };
+});
+ok('traffic spawns, collides softly, despawns ' + JSON.stringify(tr), tr.n0 >= 3 && tr.n0 <= 6 && tr.hits >= 1 && tr.left === 0 && tr.finite && tr.pool <= 10);
+// vehicles show only their type (no model names), in both languages
+// (کویر = desert and دماوند = the mountain stay legitimate place words elsewhere in the UI)
+const NAMES = /simorgh|alborz|kavir|rostam|سیمرغ|البرز|رستم/i, GNAMES = /simorgh|alborz|kavir|rostam|damavand|سیمرغ|البرز|کویر|رستم|دماوند/i;
+const labels = await p.evaluate(async () => {
+  const g = window.__game; const out = {};
+  for (const lang of ['fa', 'en']) {
+    g.settings.lang = lang; g.ui.applyLang(); g.ui.openGarage();
+    out[lang] = { cards: [...document.querySelectorAll('#vehicleCards .vcard')].map((c) => [c.dataset.vehicle, c.querySelector('b').textContent]), head: document.getElementById('carName').textContent, all: document.getElementById('garage').textContent };
+    g.ui.hide('garage'); g.closeGarage();
+  }
+  g.settings.lang = 'en'; g.ui.applyLang(); g.resume();
+  return out;
+});
+const TYPES = { fa: { supercar: 'سوپراسپرت', truck: 'کامیون', rally: 'رالی', muscle: 'ماسل', suv: 'شاسی‌بلند' }, en: { supercar: 'Supercar', truck: 'Truck', rally: 'Rally', muscle: 'Muscle', suv: 'SUV' } };
+ok('garage shows vehicle type only (fa+en) ' + JSON.stringify({ fa: labels.fa.cards, en: labels.en.cards, head: [labels.fa.head, labels.en.head] }),
+  ['fa', 'en'].every((l) => labels[l].cards.length === 5 && labels[l].cards.every(([id, txt]) => txt === TYPES[l][id]) && labels[l].head.startsWith(TYPES[l].supercar) && !GNAMES.test(labels[l].all))
+  && !NAMES.test(await p.evaluate(() => document.body.innerText)));
+// traffic toggle through the real Settings > Gameplay select, while driving
+const tt = await p.evaluate(() => {
+  const g = window.__game; g.startMode('free'); g.autopilot = true; g.pause();
+  g.ui.openSettings(); g.ui.setTab = 'gameplay'; g.ui.buildSettings();
+  const sel = [...document.querySelectorAll('#settings select')].find((x) => [...x.options].some((o) => o.value === 'normal'));
+  const out = [];
+  for (const v of ['normal', 'off', 'low', 'off']) {
+    sel.value = v; sel.dispatchEvent(new Event('change'));
+    g.resume(); let st; for (let i = 0; i < 30; i++) { st = g.fastForward(0.15); g.updateVisuals(0.15, g.input.poll(0.15, 0), true); } g.pause(); // traffic advances with the rendered frame
+    out.push({ v, saved: JSON.parse(localStorage.getItem('driftinf.settings.v1')).traffic, active: g.traffic.cars.filter((c) => c.active).length, finite: st.finite });
+  }
+  g.ui.hide('settings'); g.resume(); g.autopilot = false; g.toMenu();
+  return out;
+});
+ok('traffic toggle via settings (normal/off/low/off) ' + JSON.stringify(tt), tt.every((x) => x.saved === x.v && x.finite) && tt[0].active > 0 && tt[1].active === 0 && tt[3].active === 0);
 // settings persistence across reload
 await p.evaluate(() => { const g = window.__game; g.settings.units = 'mph'; g.saveSettings(); });
-await p.reload();
+await p.reload({ timeout: 180000 });
 await p.waitForFunction(() => window.__game && window.__game.state === 'menu', null, { timeout: 90000, polling: 500 });
-ok('settings persisted', await p.evaluate(() => window.__game.settings.units === 'mph' && window.__game.settings.transmission === 'auto' && window.__game.settings.seed === 31337));
+ok('settings persisted (incl. vehicle)', await p.evaluate(() => window.__game.settings.units === 'mph' && window.__game.settings.transmission === 'auto' && window.__game.settings.seed === 31337 && window.__game.car3d.id === 'supercar'));
+// legacy named vehicle ids saved by pre-release v3 builds migrate to generic ids
+await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('driftinf.settings.v1')); s.vehicle = 'Kavir R'; localStorage.setItem('driftinf.settings.v1', JSON.stringify(s)); localStorage.setItem('driftinf.tune.v1.alborz', JSON.stringify({ vehicle: 'alborz', paint: '#123456' })); localStorage.removeItem('driftinf.tune.v1.truck'); });
+await p.reload({ timeout: 180000 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'menu', null, { timeout: 90000, polling: 500 });
+const mg = await p.evaluate(() => { const g = window.__game; const t = JSON.parse(localStorage.getItem('driftinf.tune.v1.truck') || 'null'); const r = { vehicle: g.settings.vehicle, model: g.car3d.id, saved: JSON.parse(localStorage.getItem('driftinf.settings.v1')).vehicle, truckTune: t && t.vehicle + ' ' + t.paint, oldKey: localStorage.getItem('driftinf.tune.v1.alborz') }; g.switchVehicle('supercar'); return r; });
+ok('legacy vehicle ids migrate ' + JSON.stringify(mg), mg.vehicle === 'rally' && mg.model === 'rally' && mg.saved === 'rally' && mg.truckTune === 'truck #123456' && mg.oldKey === null);
 console.log('ERRORS:', errs.length ? '\n' + errs.join('\n') : 'none');
 console.log(Object.values(res).every(Boolean) ? 'ALL FEATURES PASS' : 'SOME FEATURES FAILED');
 await b.close();

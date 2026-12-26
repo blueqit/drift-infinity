@@ -167,6 +167,15 @@ export class Vehicle {
     }
     return c[c.length - 1][1];
   }
+  // surface grip for this vehicle: rally / 4x4 tyres bite better off asphalt and on snow
+  surfMul(surfGrip, surf) {
+    const p = this.p;
+    let g = surfGrip[surf] ?? 1;
+    if (surf > 0) g *= p.gripLoose;
+    const sn = this.world.snow || 0;
+    if (sn > 0) g *= 1 + (p.gripSnow - 1) * Math.min(1, sn);
+    return g;
+  }
   gearRatio(g = this.gear) {
     const p = this.p;
     if (g === 0) return 0;
@@ -271,7 +280,7 @@ export class Vehicle {
       const c = wl.comp;
       const cv = clamp((wl.comp - wl.compPrev) / dt, -4, 4);
       let Fs = p.springK[i] * Math.min(c, p.maxTravel);
-      if (c > p.maxTravel) Fs += 260000 * (c - p.maxTravel) + 9000 * Math.max(0, cv); // bump stop
+      if (c > p.maxTravel) Fs += p.bumpStop * (c - p.maxTravel) + 9000 * (p.mass / 1340) * Math.max(0, cv); // bump stop
       Fs += cv > 0 ? p.damperBump * cv : p.damperRebound * cv;
       wl.Fz = Fs;
     }
@@ -282,7 +291,7 @@ export class Vehicle {
       if (L.contact) L.Fz += far;
       if (Rw.contact) Rw.Fz -= far;
     }
-    for (let i = 0; i < 4; i++) wh[i].Fz = clamp(wh[i].Fz, 0, 30000);
+    for (let i = 0; i < 4; i++) wh[i].Fz = clamp(wh[i].Fz, 0, p.FzMax);
     this.airborne = contacts === 0 ? this.airborne + dt : 0;
 
     // ---- engine / clutch ----
@@ -294,7 +303,7 @@ export class Vehicle {
     }
     const rpm = (this.omegaE * 30) / Math.PI;
     // turbo spool
-    const spoolT = this.p.turbo ? clamp((rpm - 2200) / 2800, 0, 1) * throttle : 0;
+    const spoolT = this.p.turbo ? clamp((rpm - 0.28 * p.redline) / (0.36 * p.redline), 0, 1) * throttle : 0;
     const prevBoost = this.boost;
     this.boost += (spoolT - this.boost) * dt * (spoolT > this.boost ? 2.2 : 6);
     if (prevBoost > 0.55 && throttle < 0.15 && this.blowoff <= 0) this.blowoff = prevBoost;
@@ -315,8 +324,8 @@ export class Vehicle {
     // clutch engagement
     let clutch = 1;
     const wcRpm = Math.abs(this._wcPrev || 0) * 30 / Math.PI;
-    if (opts.autoClutch !== false) clutch = smoothstep(1000, 2000 + 500 * thr, Math.max(rpm, wcRpm * 1.1));
-    if (this.clutchLocked && rpm > 1050) clutch = 1;
+    if (opts.autoClutch !== false) clutch = smoothstep(p.idleRpm * 1.11, p.idleRpm + p.redline * (0.14 + 0.064 * thr), Math.max(rpm, wcRpm * 1.1));
+    if (this.clutchLocked && rpm > p.idleRpm * 1.17) clutch = 1;
     if (input.clutch) clutch = Math.min(clutch, 1 - input.clutch);
     if (handbrake > 0.3 && opts.autoClutch !== false) clutch = 0; // clutch-in on handbrake
     if (shifting || this.gear === 0) clutch = 0;
@@ -389,7 +398,7 @@ export class Vehicle {
       const kappa = (wl.omega * rw - vx) / denom;
       const alpha = Math.atan2(vy, Math.max(Math.abs(vx), 2.5));
       const a = wl.front ? 0 : 1;
-      const sg = surfGrip[wl.surf] ?? 1;
+      const sg = this.surfMul(surfGrip, wl.surf);
       this.tireForce(kappa, alpha, wl.Fz, a, sg, f2);
       const Fx0 = f2[0];
       // slope dFx/domega
@@ -488,7 +497,7 @@ export class Vehicle {
     }
     if (this.omegaE < 0) this.omegaE = Math.abs(this.omegaE);
     this.rpm = (this.omegaE * 30) / Math.PI;
-    if (this.rpm < 350 && this.clutchLocked) this.clutchLocked = false;
+    if (this.rpm < p.idleRpm * 0.39 && this.clutchLocked) this.clutchLocked = false;
 
     // TCS / ESC bookkeeping
     let maxDrivenSlip = 0;
@@ -508,7 +517,7 @@ export class Vehicle {
       const kappa = (wl.omega * rw - vx) / denom;
       const alpha = Math.atan2(vy, Math.max(Math.abs(vx), 2.5));
       const a = wl.front ? 0 : 1;
-      this.tireForce(kappa, alpha, wl.Fz, a, surfGrip[wl.surf] ?? 1, f2);
+      this.tireForce(kappa, alpha, wl.Fz, a, this.surfMul(surfGrip, wl.surf), f2);
       // low speed: kill creeping when braked/handbraked & nearly stopped
       wl.Fx = f2[0]; wl.Fy = f2[1];
       wl.kappa = kappa; wl.alpha = alpha;
@@ -584,7 +593,7 @@ export class Vehicle {
     this.odometer += Math.abs(fwdSpeed) * dt;
     this.simTime = (this.simTime || 0) + dt;
     this.fuel = Math.max(0.05, this.fuel - thr * dt * 0.000012 - dt * 0.000001);
-    this.engineTemp += ((0.45 + 0.25 * thr * (this.rpm / 8000)) - this.engineTemp) * dt * 0.01;
+    this.engineTemp += ((0.45 + 0.25 * thr * (this.rpm / p.limiter)) - this.engineTemp) * dt * 0.01;
   }
 
   requestShift(target, fwdSpeed) {
@@ -593,6 +602,11 @@ export class Vehicle {
     if (target === this.gear) return;
     if (target < 0 && fwdSpeed > 2) return; // no reverse while rolling forward
     if (this.gear < 0 && target > 0 && fwdSpeed < -2) return;
+    // over-rev protection: refuse a downshift that would spin the engine past the limiter
+    if (target > 0 && this.gear > 0 && target < this.gear) {
+      const om = (fwdSpeed || 0) / this.p.wheelRadius; // road speed (ignores wheelspin)
+      if (Math.abs(om * this.gearRatio(target)) * 30 / Math.PI > this.p.limiter + 500) return;
+    }
     this.shiftTarget = target;
     this.shiftTimer = target > this.gear && this.gear > 0 ? 0.11 : 0.16;
     if (target === 0 || this.gear === 0) this.shiftTimer = 0.05;
@@ -607,7 +621,8 @@ export class Vehicle {
     for (let i = 0; i < 4; i++) if (!this.driven[i] || p.drivetrain === 'AWD') { free += this.wheels[i].omega; n++; }
     const wheelOm = n ? free / n : 0;
     const rpmAt = (g) => Math.abs(wheelOm * this.gearRatio(g)) * 30 / Math.PI;
-    const up = lerp(5200, 7450, smoothstep(0.2, 0.9, throttle));
+    const RL = p.redline;
+    const up = lerp(0.667 * RL, 0.955 * RL, smoothstep(0.2, 0.9, throttle));
     this.sinceShift = (this.sinceShift || 0);
     const ground = rpmAt(this.gear);
     if (this.gear < 6 && fwdSpeed > 3 && (ground > up || (this.rpm > p.limiter - 80 && ground > up * 0.78))) {
@@ -615,8 +630,8 @@ export class Vehicle {
       this.lastUpshift = this.simTime || 0;
     } else if (this.gear > 1) {
       const since = (this.simTime || 0) - (this.lastUpshift || -9);
-      const down = brake > 0.2 ? 3900 : lerp(2300, 4300, throttle);
-      if ((since > 1.5 || brake > 0.2) && ground < down && rpmAt(this.gear - 1) < 6900) this.requestShift(this.gear - 1, fwdSpeed);
+      const down = brake > 0.2 ? 0.5 * RL : lerp(0.295 * RL, 0.55 * RL, throttle);
+      if ((since > 1.5 || brake > 0.2) && ground < down && rpmAt(this.gear - 1) < 0.885 * RL) this.requestShift(this.gear - 1, fwdSpeed);
     }
   }
 
@@ -625,7 +640,7 @@ export class Vehicle {
     const W = this.world;
     const p = this.p;
     const pos = this.pos, vel = this.vel, w = this.angVel;
-    const pts = Vehicle.BODY_POINTS;
+    const pts = p.bodyPoints || Vehicle.BODY_POINTS;
     const wp = [0, 0, 0], r = [0, 0, 0], n = [0, 0, 0];
     let maxImp = 0;
     this._cg = this._cg || {};

@@ -299,6 +299,18 @@ export class AudioSys {
     this.sfxBus.gain.setTargetAtTime(v.sfx, t, 0.05);
     if (this.ambBus) this.ambBus.gain.setTargetAtTime(v.ambience ?? 0.7, t, 0.05);
   }
+  // engine character per vehicle: cylinders (pitch), low-pass (darkness), idle burble, pops
+  setProfile(id) {
+    this.profile = {
+      supercar: { cyl: 10, lp: 1.1, burble: 0.8 },
+      truck: { cyl: 6, lp: 0.45, burble: 1.6, pops: false },
+      rally: { cyl: 4, lp: 1.0, burble: 0.9 },
+      muscle: { cyl: 8, lp: 0.7, burble: 2.0 },
+      suv: { cyl: 6, lp: 0.8, burble: 1.0, pops: false },
+    }[id] || { cyl: 6, lp: 1, burble: 1 };
+  }
+  // truck air brakes releasing (a short filtered hiss)
+  airBrake() { if (this.ready) this.burst(0.45, 2600, 0.22, this.sfxBus, 0.7); }
   setMuted(m) { this.muted = m; this.setVolumes(this.vol); }
 
   // per-frame update from the vehicle state
@@ -308,22 +320,23 @@ export class AudioSys {
     const k = 0.035;
     const rpm = car.rpm, thr = car.throttleOut;
     const load = clamp(thr * 0.85 + 0.15, 0, 1);
-    const f0 = Math.max(18, (rpm / 60) * 3); // inline-6 firing frequency
+    const prof = this.profile || { cyl: 6, lp: 1, burble: 1 };
+    const f0 = Math.max(14, (rpm / 60) * prof.cyl / 2); // firing frequency for this engine
     const on = active ? 1 : 0;
     this.eOsc1.frequency.setTargetAtTime(f0, t, 0.012);
     this.eOsc2.frequency.setTargetAtTime(f0 * 0.5, t, 0.012);
     this.eOsc3.frequency.setTargetAtTime(f0 * 2.01, t, 0.012);
     this.eLFO.frequency.setTargetAtTime(f0 * 0.5, t, 0.012);
     this.eNoiseF.frequency.setTargetAtTime(f0 * 3.2, t, 0.02);
-    this.eNoiseG.gain.setTargetAtTime(0.05 + 0.32 * load * clamp(rpm / 7000, 0, 1), t, k);
+    this.eNoiseG.gain.setTargetAtTime(0.05 + 0.32 * load * clamp(rpm / (0.9 * (car.p.redline || 7800)), 0, 1), t, k);
     this.eG3.gain.setTargetAtTime(0.02 + 0.1 * load, t, k);
-    this.eLFOG.gain.setTargetAtTime(0.12 + 0.2 * (1 - load), t, k);
-    const cutoff = 500 + rpm * 0.35 + load * 3800;
+    this.eLFOG.gain.setTargetAtTime((0.12 + 0.2 * (1 - load)) * prof.burble, t, k);
+    const cutoff = (500 + rpm * 0.35 * (8000 / (car.p.limiter || 8000)) + load * 3800) * prof.lp;
     this.eLP.frequency.setTargetAtTime(interior ? cutoff * 0.6 : cutoff, t, k);
-    const vol = (0.22 + 0.3 * load + 0.12 * clamp(rpm / 8000, 0, 1)) * on;
+    const vol = (0.22 + 0.3 * load + 0.12 * clamp(rpm / (car.p.limiter || 8000), 0, 1)) * on;
     this.eOut.gain.setTargetAtTime(vol, t, k);
     // off-throttle pops at high rpm
-    if (active && thr < 0.05 && rpm > 4500 && (car.lastThrottle || 0) > 0.6) this.popT = 0.5;
+    if (active && prof.pops !== false && thr < 0.05 && rpm > 0.58 * (car.p.redline || 7800) && (car.lastThrottle || 0) > 0.6) this.popT = 0.5;
     if (this.popT > 0) {
       this.popT -= dt;
       if (Math.random() < dt * 22) this.burst(0.06 + Math.random() * 0.05, 300 + Math.random() * 500, 0.25 + Math.random() * 0.25, this.engineBus);

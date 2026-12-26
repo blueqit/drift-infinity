@@ -15,8 +15,9 @@ import { Sky, TOD_PRESETS } from './render/sky.js';
 import { TerrainManager } from './render/terrainMesh.js';
 import { RoadManager } from './render/roadMesh.js';
 import { makePropMaterials } from './render/props.js';
-import { CarModel } from './render/carModel.js';
-import { Cockpit } from './render/cockpit.js';
+import { VehicleModel } from './render/vehicles.js';
+import { Cockpit, INTERIOR } from './render/cockpit.js';
+import { Traffic } from './game/traffic.js';
 import { Smoke, SkidMarks } from './render/effects.js';
 import { Grass } from './render/grass.js';
 import { WeatherFx } from './render/weatherFx.js';
@@ -36,7 +37,7 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 class Game {
   constructor() {
     this.settings = loadSettings();
-    this.tune = loadTune();
+    this.tune = loadTune(this.settings.vehicle);
     this.best = loadBest();
     this.state = 'loading';
     this.mode = 'free';
@@ -65,6 +66,7 @@ class Game {
     }
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.info.autoReset = false; // counted per frame (all passes), reset in frame()
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = true;
@@ -85,16 +87,13 @@ class Game {
     this.post = new Post(renderer);
     this.propMats = makePropMaterials();
     this.sky = new Sky(renderer, this.scene);
-    this.car3d = new CarModel(this.tune.paint);
-    this.scene.add(this.car3d.root);
-    this.cockpit = new Cockpit(renderer);
-    this.car3d.body.add(this.cockpit.root);
+    this.rig = new CameraRig(this.camera, null, this.canvas);
+    this.makeCar(this.settings.vehicle);
     this.smoke = new Smoke(this.scene, 500);
     this.skids = new SkidMarks(this.scene, 3500);
     this.tracks = new SkidMarks(this.scene, 2500, [0.16, 0.12, 0.08], 0.55);
     this.grass = new Grass(renderer, this.scene);
     this.wfx = new WeatherFx(this.scene);
-    this.rig = new CameraRig(this.camera, null, this.canvas);
     this.drift = new DriftScore();
     this.hour = s.timeOfDay === 'cycle' ? 16.8 : TOD_PRESETS[s.timeOfDay] ?? 17.3;
     this.lightsOn = false;
@@ -144,6 +143,9 @@ class Game {
     this.rig.world = this.world;
     this.applyQualityToManagers();
     this.vehicle = new Vehicle(this.world, this.tune);
+    if (this.traffic) this.traffic.dispose();
+    this.traffic = new Traffic(this.scene, this.world);
+    this.traffic.setLevel(this.settings.traffic);
     this.ai = new AutoPilot(this.world, { aggr: 0.82, drift: true, maxSpeed: 40 });
     this.placeCar(SPAWN_F);
     this.addStartGate();
@@ -160,7 +162,7 @@ class Game {
     }
     this.grass.updateMap(new THREE.Vector3(fr.x, fr.y, fr.z), true);
     this.sky.refreshEnv();
-    try { this.renderer.compile(this.scene, this.camera); } catch (e) { /* ignore */ }
+    this.precompile();
     if (!initial) this.ui.hide('loading');
     this.skids.clear(); this.tracks.clear(); this.smoke.clear();
   }
@@ -203,6 +205,52 @@ class Game {
     this.scene.add(g);
     this.markers.push({ obj: g, f, kind });
     return g;
+  }
+
+  // build the player's vehicle (exterior + its own interior) and point the cameras at it
+  makeCar(id) {
+    if (this.car3d) {
+      this.scene.remove(this.car3d.root);
+      this.cockpit.dispose(); this.car3d.dispose();
+    }
+    this.car3d = new VehicleModel(id, this.tune.paint);
+    this.scene.add(this.car3d.root);
+    this.cockpit = new Cockpit(this.renderer, this.car3d);
+    this.car3d.body.add(this.cockpit.root);
+    const I = INTERIOR[this.car3d.id], sz = this.car3d.p.size;
+    this.rig.setVehicle({ eye: this.cockpit.eye, hood: I.hood, size: sz });
+    if (this.settings.gfx) this.cockpit.setMirror(this.settings.gfx.mirrors, this.settings.gfx.resScale);
+    this.cockpit.redraw(this.settings.lang, this.settings.units);
+    this.audio.setProfile(this.car3d.id);
+  }
+  carScale() { const sz = this.car3d && this.car3d.p.size; return sz ? Math.max(1, Math.max(sz.len / 4.6, sz.height / 1.6)) : 1; }
+  switchVehicle(id) {
+    if (id === this.car3d.id) return;
+    this.settings.vehicle = id; this.saveSettings();
+    this.tune = loadTune(id);
+    const v = this.vehicle;
+    const f = v.wheels[0].hint;
+    this.makeCar(id);
+    v.setTune(this.tune);
+    this.placeCar(Math.max(2, f));
+    this.updateCameraVisibility();
+    if (this.rig.mode === 'orbit') this.rig.orbit.dist = (this.state === 'garage' ? 6.2 : 7.2) * this.carScale();
+    this.precompile();
+  }
+  // compile every shader the frame can need now (cockpit, beams, traffic) so the
+  // first time something appears does not stall a frame
+  precompile() {
+    const r = this.renderer;
+    const vis = [this.cockpit.root.visible, this.car3d.lowerIn && this.car3d.lowerIn.visible];
+    this.cockpit.root.visible = true;
+    if (this.car3d.lowerIn) { this.car3d.lowerIn.visible = true; this.car3d.cabinIn.visible = true; }
+    for (const b of this.car3d.beamMeshes) b.visible = true;
+    if (this.traffic) this.traffic.showAll(true);
+    try { r.compile(this.scene, this.camera); } catch (e) { /* ignore */ }
+    if (this.traffic) this.traffic.showAll(false);
+    this.cockpit.root.visible = vis[0];
+    if (this.car3d.lowerIn) { this.car3d.lowerIn.visible = !!vis[1]; this.car3d.cabinIn.visible = !!vis[1]; }
+    for (const b of this.car3d.beamMeshes) b.visible = false;
   }
 
   placeCar(f, speed = 0) {
@@ -312,7 +360,7 @@ class Game {
     this.ui.setHudVisible(false);
     this.ui.show('menu');
     this.rig.setMode('orbit');
-    this.rig.orbit.dist = 7.2; this.rig.orbit.pitch = 0.12; this.rig.orbit.auto = true;
+    this.rig.orbit.dist = 7.2 * this.carScale(); this.rig.orbit.pitch = 0.12; this.rig.orbit.auto = true;
     this.car3d.setInteriorMode(false);
     this.cockpit.root.visible = false;
     this.input.enabled = true;
@@ -354,7 +402,7 @@ class Game {
     this.state = 'garage';
     this.ui.hide('menu');
     this.rig.setMode('orbit');
-    this.rig.orbit.dist = 6.2; this.rig.orbit.pitch = 0.1; this.rig.orbit.auto = true;
+    this.rig.orbit.dist = 6.2 * this.carScale(); this.rig.orbit.pitch = 0.1; this.rig.orbit.auto = true;
     this.cockpit.root.visible = false; this.car3d.setInteriorMode(false);
   }
   closeGarage() {
@@ -372,7 +420,7 @@ class Game {
     this.ui.show('photo');
     this.photoCam = this.rig.mode;
     this.rig.setMode('orbit');
-    this.rig.orbit.auto = false; this.rig.orbit.dist = 6.5; this.rig.orbit.pitch = 0.15;
+    this.rig.orbit.auto = false; this.rig.orbit.dist = 6.5 * this.carScale(); this.rig.orbit.pitch = 0.15;
     this.updateCameraVisibility();
     this.audio.horn(false);
   }
@@ -417,6 +465,7 @@ class Game {
     this.frameMs = (this.frameMs || 0) * 0.9 + 0.1 * Math.min(dt, 1) * 1000;
     dt = Math.min(dt, 0.1);
     this.frameCount = (this.frameCount || 0) + 1;
+    this.renderer.info.reset();
     const ctl = this.input.poll(dt, this.vehicle.speed);
     this.handleGlobalInput(ctl);
     const running = this.state === 'playing' || this.state === 'menu';
@@ -559,9 +608,15 @@ class Game {
       steps++;
     }
     this.alpha = this.acc / h;
+    if (this.traffic && v.impact > maxImpact) maxImpact = v.impact;
     this.lastImpact = maxImpact;
     this.lastInput = inp;
     if (maxImpact > 1.2 && this.state === 'playing') this.audio.impact(maxImpact);
+    if (v.p.vehicle === 'truck' && this.state === 'playing') {
+      const bk = inp.brake || 0;
+      if ((this._brakeHeld || 0) > 0.4 && bk < 0.1 && v.speed < 12) this.audio.airBrake();
+      this._brakeHeld = bk > 0.4 ? (this._brakeHeld || 0) + dt : 0;
+    }
     const f = v.wheels[0].hint;
     const road = this.world.road;
     const before = road.nReady;
@@ -622,17 +677,21 @@ class Game {
     U.uWet.value = W.roadWet; U.uSnowCover.value = W.snowCover; U.uRain.value = W.rainAmt; U.uWind.value = W.p.wind;
     const a = clamp(this.alpha ?? 1, 0, 1);
     const pos = [lerp(this.prev.pos[0], v.pos[0], a), lerp(this.prev.pos[1], v.pos[1], a), lerp(this.prev.pos[2], v.pos[2], a)];
-    const q0 = new THREE.Quaternion(this.prev.q[1], this.prev.q[2], this.prev.q[3], this.prev.q[0]);
-    const q1 = new THREE.Quaternion(v.q[1], v.q[2], v.q[3], v.q[0]);
+    const q0 = (this._q0 || (this._q0 = new THREE.Quaternion())).set(this.prev.q[1], this.prev.q[2], this.prev.q[3], this.prev.q[0]);
+    const q1 = (this._q1 || (this._q1 = new THREE.Quaternion())).set(v.q[1], v.q[2], v.q[3], v.q[0]);
     q0.slerp(q1, a);
     const night = this.sky.atmos.night;
     const lm = this.lightsMode();
     this.lightsOn = lm > 0;
     U.uHeadlights.value = lm > 0 ? (lm === 2 ? 1.3 : 1) : 0;
-    const wheels = v.wheels.map((w, i) => ({ y: v.p.mounts[i][1] - (v.p.restLength - (w.contact ? Math.min(w.comp, v.p.maxTravel) : 0)), steer: w.steer, angle: w.angle }));
+    const wheels = this._wst || (this._wst = [{}, {}, {}, {}]);
+    for (let i = 0; i < 4; i++) { const w = v.wheels[i], o = wheels[i]; o.y = v.p.mounts[i][1] - (v.p.restLength - (w.contact ? Math.min(w.comp, v.p.maxTravel) : 0)); o.steer = w.steer; o.angle = w.angle; }
     const brake = this.state === 'menu' ? 0 : (this.lastInput ? this.lastInput.brake : ctl.brake) + ctl.handbrake * 0.5;
-    this.car3d.update({ pos, quat: [q0.w, q0.x, q0.y, q0.z], wheels, steer: v.steerAngle, brake, reverse: v.gear < 0, lights: lm, indL: this.sys.indL, indR: this.sys.indR, night, haze: W.fogAmt * 0.8 + W.rainAmt * 0.6 + W.snowAmt * 0.6 }, dt);
-    this.car3d.enableBeams(this.scene, lm, false);
+    const cs = this._cs || (this._cs = { quat: [1, 0, 0, 0] });
+    cs.pos = pos; cs.quat[0] = q0.w; cs.quat[1] = q0.x; cs.quat[2] = q0.y; cs.quat[3] = q0.z; cs.wheels = wheels; cs.steer = v.steerAngle; cs.brake = brake; cs.reverse = v.gear < 0;
+    cs.lights = lm; cs.indL = this.sys.indL; cs.indR = this.sys.indR; cs.night = night; cs.haze = W.fogAmt * 0.8 + W.rainAmt * 0.6 + W.snowAmt * 0.6;
+    this.car3d.update(cs, dt);
+    this.car3d.enableBeams(this.scene, lm);
     this.car3d.root.updateMatrixWorld();
     this.rig.update(dt, this.car3d.root, v, { lookBack: ctl.lookBack && this.state === 'playing' });
     // biome / environment
@@ -647,20 +706,25 @@ class Game {
       const gC = [0, 0, 0], rC = [0, 0, 0]; let snow = 0;
       for (let b = 0; b < w.length; b++) { for (let c = 0; c < 3; c++) { gC[c] += BIOMES[b].grass[c] * w[b]; rC[c] += BIOMES[b].rock[c] * w[b]; } snow += (b === 2 ? 0.1 : b === 1 ? 1 : 0.5) * w[b]; }
       if (this._teleported) { U.uBiomeGrass.value.setRGB(...gC); this._teleported = false; }
-      U.uBiomeGrass.value.lerp(new THREE.Color(...gC), k);
-      this.sky.ringU.uGrassC.value.lerp(new THREE.Color(gC[0] * 0.85, gC[1] * 0.85, gC[2] * 0.85), k);
-      this.sky.ringU.uRockC.value.lerp(new THREE.Color(rC[0] * 0.8, rC[1] * 0.8, rC[2] * 0.85), k);
+      const tc = this._tc || (this._tc = new THREE.Color());
+      U.uBiomeGrass.value.lerp(tc.setRGB(gC[0], gC[1], gC[2]), k);
+      this.sky.ringU.uGrassC.value.lerp(tc.setRGB(gC[0] * 0.85, gC[1] * 0.85, gC[2] * 0.85), k);
+      this.sky.ringU.uRockC.value.lerp(tc.setRGB(rC[0] * 0.8, rC[1] * 0.8, rC[2] * 0.85), k);
       this.sky.ringU.uSnow.value = lerp(this.sky.ringU.uSnow.value, snow, k);
     }
     const lakeW = w[3];
     this.baseH = lerp(this.baseH ?? pos[1], lerp(pos[1] - 8, -14, lakeW), 1 - Math.exp(-dt * 0.8));
-    this.sky.update(this.hour, this.camera, this.car3d.root.position, this.fogTint.map((x) => Math.round(x * 50) / 50), lakeW, this.baseH, dt, W);
+    const ft = this._ft || (this._ft = [0, 0, 0]);
+    for (let i = 0; i < 3; i++) ft[i] = Math.round(this.fogTint[i] * 50) / 50;
+    this.sky.update(this.hour, this.camera, this.car3d.root.position, ft, lakeW, this.baseH, dt, W);
+    // ambient traffic
+    if (this.traffic) this.traffic.update(dt, v, this.camera, night, running && (this.state === 'playing' || this.state === 'menu'), lm);
     this.roads.poolMat.uniforms.uNight.value = night;
     // cockpit instruments
     if (this.cockpit.root.visible) {
       const outT = W.temperature(w, this.hour);
       this.cockpit.update({
-        dt, speed: v.forwardSpeed, rpm: v.rpm, gear: v.gear, steer: v.steerAngle / v.p.steerLock, fuel: v.fuel, temp: v.engineTemp, odo: v.odometer + 48200, trip: this.trip,
+        dt, shiftKick: v.shiftTimer > 0 ? (v.shiftTarget > v.gear ? -0.25 : 0.25) : 0, speed: v.forwardSpeed, rpm: v.rpm, gear: v.gear, steer: v.steerAngle / v.p.steerLock, fuel: v.fuel, temp: v.engineTemp, odo: v.odometer + 48200, trip: this.trip,
         boost: v.boost, lights: lm, indL: this.sys.ind < 0 || this.sys.hazard, indR: this.sys.ind > 0 || this.sys.hazard, blink: this.sys.blinkOn, hazard: this.sys.hazard,
         absActive: v.wheels.some((x) => x.abs < 0.9), tcsActive: v.tcs < 0.95, hb: this.lastInput ? this.lastInput.handbrake : 0, checkEngine: v.engineTemp > 0.9,
         clock: this.clockStr(), outT, wiperMode: this.sys.wipers, heading: this.headingStr(), area: BIOMES[biome].name[getLang()] || BIOMES[biome].name.en,
@@ -668,14 +732,15 @@ class Game {
       }, night);
       this.cockpit.rainU.uLightW.value = 0.25 + 0.75 * (1 - night) * (1 - W.p.storm * 0.5) + lm * 0.15 * night;
     }
-    this.cockpit.rainMesh.visible = this.cockpit.root.visible;
+    // the drop layer only costs fill-rate when there is water on the glass
+    this.cockpit.rainMesh.visible = this.cockpit.root.visible && this.cockpit.rainU.uRainW.value > 0.004;
     // world streaming
     const budget = this.state === 'menu' ? 3 : 4;
     this.terrain.update(pos[0], pos[2], budget);
     this.roads.update(pos[0], pos[2], f, 2.5);
     // grass + weather visuals
     this.grass.updateMap(this.camera.position);
-    this.grass.update(this.camera.position, this.car3d.root.position, this.sky, U.uBiomeGrass.value);
+    this.grass.update(this.camera.position, this.car3d.root.position, this.sky, U.uBiomeGrass.value, this.camera);
     this.wfx.update(dt, this.camera, v.vel, W, this.sky);
     for (const e of W.events) if (e.type === 'lightning' && (this.state === 'playing' || this.state === 'menu')) this.audio.thunder(e.dist);
     W.events.length = 0;
@@ -688,10 +753,12 @@ class Game {
       forest: w[0], mountain: w[1], desert: w[2], lake: w[3], meadow: w[4], day: this.sky.atmos.day, night,
       rain: W.rainAmt, snow: W.snowAmt, wind: W.p.wind, water: w[3] * (1 - smoothstep(4, 18, pos[1] - U.uWaterLevel.value)), interior: this.rig.mode === 'cockpit',
     }, dt);
-    // rear-view mirror (every other frame)
-    if (this.cockpit.root.visible && this.cockpit.mirrorRT && (this.frameCount & 1) === 0) {
+    // rear-view mirror: every 3rd frame, low resolution, no shadow pass, no grass/particles
+    if (this.cockpit.root.visible && this.cockpit.mirrorRT && (this.frameCount % 3) === 0) {
       const sh = this.renderer.shadowMap.autoUpdate; this.renderer.shadowMap.autoUpdate = false;
-      this.cockpit.renderMirror(this.renderer, this.scene, this.car3d.root);
+      const hideM = this._mirHide || (this._mirHide = []); hideM.length = 0;
+      for (const o of [this.grass.mesh, this.wfx.rain.mesh, this.wfx.snow.mesh, this.smoke.mesh]) if (o) hideM.push(o);
+      this.cockpit.renderMirror(this.renderer, this.scene, this.car3d.root, hideM);
       this.renderer.shadowMap.autoUpdate = sh;
     }
     // HUD
@@ -756,8 +823,8 @@ class Game {
 
   updateEffects(dt, running) {
     const v = this.vehicle, W = this.weather;
-    const light = this.sky.sun.color.clone().multiplyScalar(this.sky.sun.intensity * 0.28);
-    const amb = new THREE.Color().copy(this.sky.hemi.color).multiplyScalar(this.sky.hemi.intensity * 0.55);
+    const light = (this._lc || (this._lc = new THREE.Color())).copy(this.sky.sun.color).multiplyScalar(this.sky.sun.intensity * 0.28);
+    const amb = (this._ac || (this._ac = new THREE.Color())).copy(this.sky.hemi.color).multiplyScalar(this.sky.hemi.intensity * 0.55);
     if (running) {
       const vel = v.vel;
       const ex = v.axis(0);
@@ -795,13 +862,16 @@ class Game {
   // dynamic resolution, then automatic preset downgrade if still too slow
   adaptiveQuality(dt) {
     if (this.state !== 'playing') return;
-    this.lowT = this.fpsAvg < 45 ? (this.lowT || 0) + dt : 0;
+    // dynamic resolution: drop the pixel ratio quickly when frames run long,
+    // raise it slowly when there is headroom (phones may go down to half)
+    const floor = isMobile ? 0.5 : 0.6;
+    this.lowT = this.fpsAvg < 48 ? (this.lowT || 0) + dt : 0;
     this.highT = this.fpsAvg > 58 ? (this.highT || 0) + dt : 0;
-    if (this.lowT > 3 && this.dynScale > 0.6) { this.dynScale = Math.max(0.6, this.dynScale - 0.1); this.lowT = 0; this.resize(); }
-    if (this.highT > 8 && this.dynScale < 1) { this.dynScale = Math.min(1, this.dynScale + 0.1); this.highT = 0; this.resize(); }
+    if (this.lowT > 1.5 && this.dynScale > floor) { this.dynScale = Math.max(floor, this.dynScale - (this.fpsAvg < 30 ? 0.15 : 0.08)); this.lowT = 0; this.resize(); }
+    if (this.highT > 5 && this.dynScale < 1) { this.dynScale = Math.min(1, this.dynScale + 0.05); this.highT = 0; this.resize(); }
     const s = this.settings;
     if (!s.autoQuality || (this.playTime || 0) < 6) return;
-    this.slowT = this.fpsAvg < 32 && this.dynScale <= 0.61 ? (this.slowT || 0) + dt : 0;
+    this.slowT = this.fpsAvg < 32 && this.dynScale <= floor + 0.01 ? (this.slowT || 0) + dt : 0;
     const idx = PRESET_ORDER.indexOf(s.preset);
     if (this.slowT > 5 && idx > 0) {
       this.slowT = 0;
@@ -888,5 +958,6 @@ class Game {
 }
 
 const game = new Game();
+game.THREE = THREE;
 window.__game = game;
 game.init().catch((e) => { console.error(e); const h = document.querySelector('#loading .hint'); if (h) h.textContent = 'Error: ' + e.message; });

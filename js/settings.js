@@ -1,5 +1,8 @@
 // Persistent settings (localStorage) with quality presets and mobile detection.
-import { DEFAULT_TUNE } from './physics/params.js';
+import { DEFAULT_TUNE, defaultTune, VEHICLE_IDS } from './physics/params.js';
+// vehicle ids saved by pre-release v3 builds (named vehicles) -> generic type ids
+const LEGACY_VEHICLE_IDS = { simorgh: 'supercar', simorghs: 'supercar', alborz: 'truck', alborzhd: 'truck', kavir: 'rally', kavirr: 'rally', rostam: 'muscle', rostamv8: 'muscle', damavand: 'suv', damavand4x4: 'suv', damavand44: 'suv' };
+export const migrateVehicleId = (id) => { const k = String(id == null ? '' : id).toLowerCase().replace(/[^a-z0-9]/g, ''); return LEGACY_VEHICLE_IDS[k] || id; };
 
 const KEY = 'driftinf.settings.v1';
 const TUNE_KEY = 'driftinf.tune.v1';
@@ -17,9 +20,9 @@ export const isMobile = (() => {
 // no water reflections. High / Ultra go all-out.
 export const PRESETS = {
   low: { resScale: 0.7, drawDist: 600, treeDist: 260, treeDensity: 0.55, treeHQ: 0, understorey: false, grass: 0, cloudQ: 1, reflections: false, texSize: 512, shadows: false, shadowRes: 1024, post: false, bloom: false, ssao: false, msaa: 0, particles: 80, mirrors: false, physicsHz: 120, detail: 0.6 },
-  medium: { resScale: 0.85, drawDist: 850, treeDist: 380, treeDensity: 0.8, treeHQ: 150, understorey: true, grass: 1, cloudQ: 1, reflections: false, texSize: 512, shadows: true, shadowRes: 1024, post: true, bloom: true, ssao: false, msaa: 0, particles: 160, mirrors: false, physicsHz: 180, detail: 1 },
-  high: { resScale: 1.0, drawDist: 1100, treeDist: 480, treeDensity: 1.0, treeHQ: 300, understorey: true, grass: 2, cloudQ: 2, reflections: true, texSize: 1024, shadows: true, shadowRes: 2048, post: true, bloom: true, ssao: false, msaa: 4, particles: 260, mirrors: true, physicsHz: 240, detail: 1 },
-  ultra: { resScale: 1.0, drawDist: 1450, treeDist: 600, treeDensity: 1.25, treeHQ: 430, understorey: true, grass: 3, cloudQ: 2, reflections: true, texSize: 1024, shadows: true, shadowRes: 4096, post: true, bloom: true, ssao: true, msaa: 4, particles: 400, mirrors: true, physicsHz: 240, detail: 1 },
+  medium: { resScale: 0.85, drawDist: 850, treeDist: 380, treeDensity: 0.8, treeHQ: 115, understorey: true, grass: 1, cloudQ: 1, reflections: false, texSize: 512, shadows: true, shadowRes: 1024, post: true, bloom: true, ssao: false, msaa: 0, particles: 160, mirrors: false, physicsHz: 180, detail: 1 },
+  high: { resScale: 1.0, drawDist: 1100, treeDist: 480, treeDensity: 1.0, treeHQ: 240, understorey: true, grass: 2, cloudQ: 2, reflections: true, texSize: 1024, shadows: true, shadowRes: 2048, post: true, bloom: true, ssao: false, msaa: 4, particles: 260, mirrors: true, physicsHz: 240, detail: 1 },
+  ultra: { resScale: 1.0, drawDist: 1450, treeDist: 600, treeDensity: 1.25, treeHQ: 360, understorey: true, grass: 3, cloudQ: 2, reflections: true, texSize: 1024, shadows: true, shadowRes: 4096, post: true, bloom: true, ssao: true, msaa: 4, particles: 400, mirrors: true, physicsHz: 240, detail: 1 },
 };
 // grass levels -> [clumps per grid side, radius m]
 export const GRASS_LEVELS = [[0, 0], [110, 28], [190, 42], [260, 55]];
@@ -48,7 +51,7 @@ export const DEFAULT_KEYS = {
   pause: ['Escape', 'KeyP'],
 };
 
-export const SETTINGS_VERSION = 2;
+export const SETTINGS_VERSION = 3;
 
 export function defaultSettings() {
   const preset = isMobile ? 'low' : 'high';
@@ -73,6 +76,8 @@ export function defaultSettings() {
     keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)),
     seed: Math.floor(Math.random() * 1e9),
     showFps: false,
+    vehicle: 'supercar',
+    traffic: preset === 'low' ? 'off' : 'low', // off | low | normal
   };
 }
 
@@ -94,15 +99,24 @@ export function loadSettings() {
       const s = deepMerge(defaultSettings(), old);
       // migrate v1 settings: new key map (X is now the right indicator), new
       // quality fields, weather modes and the default touch steering buttons
-      if (!old.v || old.v < SETTINGS_VERSION) {
+      if (!old.v || old.v < 2) {
         s.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS));
         if (PRESETS[s.preset]) s.gfx = { ...PRESETS[s.preset] };
         else s.gfx = { ...PRESETS.high, ...(old.gfx || {}) };
         if (!['auto', 'clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(s.weather)) s.weather = old.weather === 'wet' ? 'rain' : 'auto';
         s.controls.touchMode = 'buttons';
         delete s.difficulty;
-        s.v = SETTINGS_VERSION;
+        s.v = 2;
       }
+      // v3: vehicle choice + ambient traffic (keep the player's graphics)
+      // named presets pick up the v3 values (lighter tree LOD distances)
+      if (s.v < 3) { if (PRESETS[s.preset]) s.gfx = { ...PRESETS[s.preset] }; s.v = 3; }
+      s.vehicle = migrateVehicleId(s.vehicle);
+      if (!VEHICLE_IDS.includes(s.vehicle)) s.vehicle = 'supercar';
+      migrateLegacyTunes();
+      if (s.vehicle !== old.vehicle) saveSettings(s);
+      if (s.traffic === true) s.traffic = 'low';
+      if (!['off', 'low', 'normal'].includes(s.traffic)) s.traffic = s.preset === 'low' ? 'off' : 'low';
       for (const k of Object.keys(DEFAULT_KEYS)) if (!s.keys[k]) s.keys[k] = DEFAULT_KEYS[k].slice();
       return s;
     }
@@ -112,11 +126,26 @@ export function loadSettings() {
   return s;
 }
 export function saveSettings(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* ignore */ } }
-export function loadTune() {
-  try { const raw = localStorage.getItem(TUNE_KEY); if (raw) return { ...DEFAULT_TUNE, ...JSON.parse(raw) }; } catch (e) { /* ignore */ }
-  return { ...DEFAULT_TUNE };
+// one tune per vehicle (the supercar keeps the v1/v2 key so old tunes survive)
+const tuneKey = (id) => (id === 'supercar' ? TUNE_KEY : TUNE_KEY + '.' + id);
+// move tunes stored under legacy named ids to the generic id (never overwrite a newer one)
+function migrateLegacyTunes() {
+  try {
+    for (const old of Object.keys(LEGACY_VEHICLE_IDS)) {
+      const raw = localStorage.getItem(TUNE_KEY + '.' + old); if (raw == null) continue;
+      const id = LEGACY_VEHICLE_IDS[old];
+      if (localStorage.getItem(tuneKey(id)) == null) { const t = JSON.parse(raw); t.vehicle = id; localStorage.setItem(tuneKey(id), JSON.stringify(t)); }
+      localStorage.removeItem(TUNE_KEY + '.' + old);
+    }
+  } catch (e) { /* ignore */ }
 }
-export function saveTune(t) { try { localStorage.setItem(TUNE_KEY, JSON.stringify(t)); } catch (e) { /* ignore */ } }
+export function loadTune(id = 'supercar') {
+  id = migrateVehicleId(id);
+  if (!VEHICLE_IDS.includes(id)) id = 'supercar';
+  try { const raw = localStorage.getItem(tuneKey(id)); if (raw) return { ...defaultTune(id), ...JSON.parse(raw), vehicle: id }; } catch (e) { /* ignore */ }
+  return defaultTune(id);
+}
+export function saveTune(t) { try { localStorage.setItem(tuneKey(t.vehicle || 'supercar'), JSON.stringify(t)); } catch (e) { /* ignore */ } }
 export function loadBest() {
   try { const raw = localStorage.getItem(BEST_KEY); if (raw) return JSON.parse(raw); } catch (e) { /* ignore */ }
   return { drift: 0, driftCombo: 0, totalKm: 0 };

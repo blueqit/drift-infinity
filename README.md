@@ -13,7 +13,14 @@
 - **آب‌وهوا**: شش حالت (صاف، ابری، باران، طوفان با رعدوبرق، مه، برف). جاده خیس یا برفی می‌شود و چسبندگی تایرها هم تغییر می‌کند.
 - **شب‌وروز**: طلوع، روز، غروب، شب یا چرخه‌ی کامل. آسمان فیزیکی دارد، با ماه، ستاره‌ها و ابرها. بازتاب روی آب هم هست.
 - **فیزیک**: بدنه‌ی صلب با چهار چرخ (۱۲۰ تا ۲۴۰ هرتز)، لغزش تایر، تعلیق، انتقال وزن، دیفرانسیل (باز/LSD/قفل)، ABS، TCS، ESC، گیربکس دستی یا خودکار، کلاچ و دریفت با ترمز دستی. آسفالت، شانه‌ی شنی، جاده‌ی خاکی، خیسی و برف هر کدام چسبندگی خودشان را دارند.
-- **خودرو**: مدل جدید با کابین کامل: داشبورد، نمایشگر، آینه‌ی زنده، فرمان چرخان و برف‌پاک‌کن‌هایی که واقعاً قطره‌ها را پاک می‌کنند. چراغ‌ها (خاموش/نزدیک/دور)، راهنما، فلاشر و بوق هم دارد.
+- **پنج خودرو** (همه طراحی اصلی، بدون نام یا نشان؛ فقط نوع خودرو نمایش داده می‌شود)، هر کدام با فیزیک و کابین مخصوص خودش. در گاراژ انتخاب کنید:
+  - **سوپراسپرت** (خودروی اصلی): پهن، کوتاه و گُوِه‌ای، با ورودی‌های هوای کناری، دیفیوزر و اگزوز چهارتایی. کابین با دو عقربه و نمایشگر وسط و فرمان ته‌صاف.
+  - **کامیون** (کشنده): کابین بالا، چرخ‌های جفت عقب، سنگین و آرام، با صدای ترمز بادی. داشبورد پهن با عقربه‌های فشار باد و تخت خواب پشت صندلی.
+  - **رالی** (چهارچرخ): قفس ایمنی، صندلی سطلی با کمربند چهارنقطه، دنده‌ی ترتیبی و ترمز دستی هیدرولیک. روی خاک، شن و برف بهترین چسبندگی را دارد.
+  - **ماسل** (کلاسیک): کاپوت بلند، داشبورد چوبی با عقربه‌های کلاسیک، فرمان چوبی و دنده‌ی H.
+  - **شاسی‌بلند** (۴×۴): نشستن بلند، صفحه‌نمایش دیجیتال، باربند سقف و زاپاس روی در عقب.
+- **ترافیک**: خودروهای دیگر در دو جهت جاده رانندگی می‌کنند، سر پیچ‌ها و پشت شما سرعت کم می‌کنند و دور که شوند حذف می‌شوند. برخورد فقط یک هل ساده است. در تنظیمات ← بازی: خاموش، کم یا معمولی (در پیش‌تنظیم «کم» خاموش است).
+- **جزئیات خودرو**: درزهای بدنه، چراغ‌ها، آینه‌ها، برف‌پاک‌کن، آینه‌ی وسط زنده، فرمان چرخان و برف‌پاک‌کن‌هایی که واقعاً قطره‌ها را پاک می‌کنند. چراغ‌ها (خاموش/نزدیک/دور)، راهنما، فلاشر و بوق هم دارد.
 - **حالت‌ها**: رانندگی آزاد (رکورد مسافت) و دریفت (امتیاز، کمبو، ضریب و رکورد).
 - **صدا**: صدای موتور، توربو، تایر و صداهای طبیعت (باد، پرنده، آب، باران، رعد). همه با Web Audio ساخته می‌شوند و روی iOS با اولین لمس فعال می‌شوند.
 - **رابط کاربری**: فارسی (راست‌به‌چپ) و انگلیسی، با تم آبی، منو، توقف، گاراژ و تنظیم خودرو، تنظیمات کامل، حالت عکاسی و نقشه‌ی کوچک. همه‌ی تنظیمات ذخیره می‌شوند.
@@ -79,7 +86,14 @@ An endless open world to drive and drift in, with real vehicle physics, live wea
 - **Weather**: six states (clear, cloudy, rain, storm with lightning, fog, snow). The road gets wet or snowy, and tyre grip changes with it.
 - **Day and night**: dawn, day, sunset, night or a full cycle. The physical sky has a moon with phases, stars and clouds, plus water reflections.
 - **Physics**: a 4-wheel rigid body running at 120–240 Hz, with tyre slip, suspension, load transfer, differentials (open/LSD/locked), ABS/TCS/ESC, a manual or automatic gearbox, clutch and handbrake drifting. Asphalt, gravel shoulder, dirt, wet roads and snow each have their own grip.
-- **Car**: a new model with a full cockpit: dashboard and display, live mirror, rotating wheel, and wipers that actually clear the rain. It also has lights (off/low/high), indicators, hazards and a horn.
+- **Five vehicles** (all original designs with no model names or badges; only the vehicle type is shown), each with its own physics and its own interior. Pick one in the Garage:
+  - **Supercar** (the main car): low, wide and wedge-shaped, with side intakes, a rear diffuser and quad exhausts. Twin-dial cockpit with a centre display and a flat-bottom wheel.
+  - **Truck** (semi tractor): high cab-over seating, dual rear wheels, heavy and slow, with an air-brake hiss. Wide dash with air-pressure gauges and a sleeper bunk.
+  - **Rally** (AWD hatch): roll cage, bucket seats with harnesses, a sequential shifter and a hydraulic handbrake. It has the best grip on dirt, gravel and snow.
+  - **Muscle** (classic V8): long bonnet, wood dash with classic gauges, a wood-rim wheel and an H-pattern stick.
+  - **SUV** (4x4): high seating, a digital cluster, roof rails and a spare wheel on the tailgate.
+- **Traffic**: other vehicles drive both ways along the road. They slow for bends and for you, and despawn far away. A collision is a simple push. Settings → Gameplay: Off, Light or Normal (off on the Low preset).
+- **Details**: panel gaps, lights, mirrors, wipers, a live rear-view mirror, a rotating wheel, and wipers that actually clear the rain. Lights (off/low/high), indicators, hazards and a horn.
 - **Modes**: Free Drive (best distance) and Drift (score, combos, multiplier, best score).
 - **Audio**: procedural Web Audio for the engine, turbo and tyres, plus nature ambience (wind, birds, water, rain, thunder). Audio unlocks on the first tap on iOS.
 - **UI**: Persian (RTL) and English with a blue theme. It includes the menu, pause, garage and tuning, full settings, photo mode and a minimap. All settings are saved.
@@ -125,8 +139,8 @@ After the first load, the service worker caches every file. Once the menu footer
 Serve the folder with any static server (for example `python3 -m http.server`) and open it. After changing any file, run `node tools/build-sw.mjs` to regenerate `sw.js` with a new precache list and cache version.
 
 Tests live in `tests/`:
-- In Node: `physics.test.mjs`, `world.test.mjs` and `drive.test.mjs`.
-- In Playwright: `smoke.mjs`, `e2e_drive.mjs` (long drive, memory, FPS), `e2e_offline.mjs`, `features.mjs` and `devices.mjs` (desktop and phone, fa and en; `run_devices.sh` runs the whole matrix). `shot.mjs` renders the release screenshots.
+- In Node: `physics.test.mjs`, `vehicles.test.mjs` (0–100, top speed, braking and stability for every vehicle), `rpm_needle.test.mjs` (tachometer needle through the limiter, shifts, reverse, neutral, stall and NaN), `world.test.mjs`, `longroad.test.mjs` and `drive.test.mjs`.
+- In Playwright: `smoke.mjs`, `e2e_drive.mjs` (long drive, memory, FPS), `e2e_offline.mjs`, `features.mjs` and `devices.mjs` (desktop and phone, fa and en; `run_devices.sh` runs the whole matrix). `shot.mjs` renders the release screenshots, `perf.mjs` prints draw calls, triangles and shader programs, and `vstudio.mjs` renders one vehicle (or its cockpit) in a studio.
 
 ## Credits and licences
 - Design and development: **@blueqit**

@@ -91,8 +91,17 @@ vec3 atmosphereK(vec3 col, vec3 viewPos, float k){
 
 // Patch a three.js Mesh*Material to use our fog. extra: {uniforms, vertexPars,
 // vertexMain (after begin_vertex), worldVarying, fragPars, colorFrag, roughFrag, normalFrag, emissiveFrag}
+const SIG = new Map();
+function codeSig(extra) {
+  const parts = [];
+  for (const k of Object.keys(extra).sort()) parts.push(k + ':' + (k === 'uniforms' ? Object.keys(extra[k]).sort().join(',') : String(extra[k])));
+  const str = parts.join('|');
+  if (!SIG.has(str)) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } SIG.set(str, (h >>> 0).toString(36)); }
+  return SIG.get(str);
+}
 export function patchMaterial(mat, extra = {}, key = 'std') {
   mat.fog = false;
+  if (!mat.name) mat.name = key;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U, extra.uniforms || {});
     let vs = shader.vertexShader, fs = shader.fragmentShader;
@@ -126,7 +135,10 @@ export function patchMaterial(mat, extra = {}, key = 'std') {
     shader.fragmentShader = fs;
     mat.userData.shader = shader;
   };
-  mat.customProgramCacheKey = () => 'di-' + key;
+  // programs are shared by every material whose injected code is identical
+  // (the v2 key was the material's name, so equal shaders compiled again)
+  const sig = codeSig(extra);
+  mat.customProgramCacheKey = () => 'di-' + sig;
   return mat;
 }
 

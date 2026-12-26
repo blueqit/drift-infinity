@@ -3,7 +3,8 @@
 // physical left/right, so steering never mirrors with the Persian RTL UI.
 import { t, setLang, getLang, num, fmtInt } from './i18n.js';
 import { PRESETS, DEFAULT_KEYS, isMobile } from './settings.js';
-import { TUNE_RANGES, DEFAULT_TUNE } from './physics/params.js';
+import { tuneRanges, defaultTune, VEHICLE_IDS, VEHICLE_BASE } from './physics/params.js';
+import { VEHICLE_INFO } from './render/vehicles.js';
 import { BIOMES } from './world/terrain.js';
 import { clamp } from './util.js';
 
@@ -218,6 +219,7 @@ export class UI {
       add(this.field(t('transmission'), this.select([['auto', t('auto')], ['manual', t('manual')]], () => s.transmission, (v) => { s.transmission = v; save(); this.updateTouchLayout(); })));
       add(this.field(t('camera'), this.select([['chase', t('chase')], ['cockpit', t('cockpit')], ['hood', t('hood')], ['orbit', t('orbit')]], () => s.camera, (v) => { s.camera = v; save(); })));
       add(this.field(t('showMap'), this.toggle(() => s.showMap, (v) => { s.showMap = v; save(); })));
+      add(this.field(t('traffic'), this.select([['off', t('trafficOff')], ['low', t('trafficLow')], ['normal', t('trafficNormal')]], () => s.traffic, (v) => { s.traffic = v; save(); if (g.traffic) g.traffic.setLevel(v); })));
       for (const k of ['abs', 'tcs', 'esc', 'steerAssist', 'autoClutch']) add(this.field(t(k), this.toggle(() => s[k], (v) => { s[k] = v; save(); })));
     }
   }
@@ -230,6 +232,20 @@ export class UI {
     body.style.gridTemplateColumns = '1fr';
     const add = (el) => body.appendChild(el);
     const apply = () => { g.saveTune(); g.applyTune(); };
+    // vehicle picker: one card per vehicle with its key numbers
+    const lang = this.s.lang === 'fa' ? 'fa' : 'en';
+    const cards = document.createElement('div'); cards.className = 'vcards'; cards.id = 'vehicleCards';
+    for (const id of VEHICLE_IDS) {
+      const info = VEHICLE_INFO[id], B = VEHICLE_BASE[id];
+      const peak = Math.max(...B.torqueCurve.map((p) => p[1]));
+      const c = document.createElement('button');
+      c.className = 'vcard' + (g.car3d.id === id ? ' on' : ''); c.dataset.vehicle = id;
+      c.innerHTML = `<b>${info.kind[lang]}</b><span>${t(info.drive)}</span><small>${num(B.mass)} ${t('kg')} · ${num(peak)} ${t('nm')}</small>`;
+      c.onclick = () => { g.switchVehicle(id); g.audio.ui(); this.buildGarage(); };
+      cards.appendChild(c);
+    }
+    add(this.field(t('vehicle'), cards));
+    { const inf = VEHICLE_INFO[g.car3d.id]; const cn = document.getElementById('carName'); if (cn) cn.textContent = `${inf.kind[lang]} · ${t(inf.drive)}`; }
     const sw = document.createElement('div'); sw.className = 'swatches';
     for (const c of PAINTS) {
       const b = document.createElement('button'); b.className = 'swatch' + (tune.paint === c ? ' on' : ''); b.style.background = c;
@@ -243,13 +259,14 @@ export class UI {
     add(this.field(t('paint'), sw));
     add(this.field(t('drivetrain'), this.select(['RWD', 'AWD', 'FWD'].map((k) => [k, t(k)]), () => tune.drivetrain, (v) => { tune.drivetrain = v; apply(); })));
     add(this.field(t('diff'), this.select(['OPEN', 'LSD', 'LOCKED'].map((k) => [k, t(k)]), () => tune.diff, (v) => { tune.diff = v; apply(); })));
-    for (const key of Object.keys(TUNE_RANGES)) {
-      const [mn, mx, st] = TUNE_RANGES[key];
+    const RANGES = tuneRanges(g.car3d.id);
+    for (const key of Object.keys(RANGES)) {
+      const [mn, mx, st] = RANGES[key];
       const sl = this.slider(mn, mx, st, () => tune[key], (v) => { tune[key] = v; apply(); }, (v) => num(v, st < 0.05 ? 2 : st < 1 ? (st < 0.1 ? 2 : 1) : 0));
       add(this.field(t(key), sl.r, sl.v));
     }
     const rb = document.createElement('button'); rb.className = 'btn ghost small'; rb.textContent = t('resetTune');
-    rb.onclick = () => { Object.assign(tune, DEFAULT_TUNE); apply(); g.car3d.setPaint(tune.paint); this.buildGarage(); };
+    rb.onclick = () => { Object.assign(tune, defaultTune(g.car3d.id)); apply(); g.car3d.setPaint(tune.paint); this.buildGarage(); };
     add(this.field('', rb));
   }
 

@@ -30,7 +30,7 @@ void main(){
 
 const GRASS_VERT = /* glsl */ `
 uniform sampler2D tMap; uniform vec3 uMapC; uniform float uExtent, uCell, uG, uRadius, uTime, uWind, uSnowCover;
-uniform vec3 uCam; uniform vec3 uCarPos;
+uniform vec3 uCam; uniform vec3 uCarPos; uniform vec2 uCamDir;
 attribute vec3 iData; // cell i, cell j, random
 varying vec3 vCol; varying float vT; varying vec3 vViewPosition; varying vec3 vN; varying float vFade;
 ${NOISE_GLSL}
@@ -48,6 +48,9 @@ void main(){
   float mask = m.b * smoothstep(0.15, 0.45, patchN + m.b * 0.4);
   float fade = smoothstep(uRadius, uRadius * 0.45, dist) * step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
   float s = mask * fade * (0.55 + 0.75 * r3) * (1.0 - uSnowCover * 0.6);
+  // clumps well behind the camera collapse to nothing (no raster / fragment cost)
+  vec2 toC = xz - uCam.xz;
+  if (dist > 4.0 && dot(toC, uCamDir) < -0.45 * dist) s = 0.0;
   vT = position.y;
   // blade shape: position.x in [-1,1] across, position.y 0..1 up, z = blade index (rotation)
   float ang = r1 * 6.2832 + position.z * 1.2566;
@@ -117,7 +120,7 @@ export class Grass {
     this.uniforms = {
       ...U,
       tMap: { value: null }, uMapC: { value: new THREE.Vector3() }, uExtent: { value: 90 }, uCell: { value: 0.5 }, uG: { value: 100 },
-      uRadius: { value: 45 }, uCam: { value: new THREE.Vector3() }, uCarPos: { value: new THREE.Vector3() },
+      uRadius: { value: 45 }, uCam: { value: new THREE.Vector3() }, uCarPos: { value: new THREE.Vector3() }, uCamDir: { value: new THREE.Vector2(0, 1) },
       uGrassC: { value: new THREE.Color(0.2, 0.3, 0.1) }, uSunC: { value: new THREE.Color() }, uSunW: { value: new THREE.Vector3() }, uHemiC: { value: new THREE.Color() },
     };
   }
@@ -137,16 +140,16 @@ export class Grass {
       this.rt = new THREE.WebGLRenderTarget(this.mapSize, this.mapSize, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
       this.uniforms.tMap.value = this.rt.texture;
     }
-    // clump: 5 blades x 4 segments
+    // clump: 5 blades x 3 segments (5 triangles per blade; v2 used 7)
     const P = [], I = [];
     for (let b = 0; b < 5; b++) {
       const base = P.length / 3;
-      for (let s = 0; s <= 4; s++) {
-        const y = s / 4;
-        if (s < 4) { P.push(-1, y, b, 1, y, b); } else P.push(0, 1, b);
+      for (let s = 0; s <= 3; s++) {
+        const y = s / 3;
+        if (s < 3) { P.push(-1, y, b, 1, y, b); } else P.push(0, 1, b);
       }
-      for (let s = 0; s < 3; s++) { const a = base + s * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-      I.push(base + 6, base + 7, base + 8);
+      for (let s = 0; s < 2; s++) { const a = base + s * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      I.push(base + 4, base + 5, base + 6);
     }
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -196,10 +199,11 @@ export class Grass {
     this.mapUp = true;
   }
 
-  update(camPos, carPos, sky, grassC) {
+  update(camPos, carPos, sky, grassC, cam) {
     if (!this.mesh) return;
     this.mesh.visible = true;
     const u = this.uniforms;
+    if (cam) { const e = cam.matrixWorld.elements; const dx = -e[8], dz = -e[10], l = Math.hypot(dx, dz); if (l > 1e-3) u.uCamDir.value.set(dx / l, dz / l); }
     u.uCam.value.copy(camPos);
     u.uCarPos.value.copy(carPos);
     u.uGrassC.value.copy(grassC);

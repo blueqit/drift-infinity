@@ -134,6 +134,11 @@ svg { fill: currentColor; }
 .keybtn { min-width: 74px; padding: 6px 10px; border-radius: 8px; background: #0b1836; border: 1px solid var(--line); font-size: 12px; direction: ltr; }
 .keybtn.wait { border-color: var(--acc2); color: var(--acc2); }
 .swatches { display: flex; gap: 7px; flex-wrap: wrap; }
+.vcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 7px; width: 100%; }
+.vcard { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: start; padding: 8px 10px; border-radius: 10px; background: #0b1836; border: 1px solid var(--line); color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.vcard b { font-size: 14px; font-weight: 800; }
+.vcard span, .vcard small { font-size: 11px; opacity: 0.78; white-space: normal; overflow-wrap: anywhere; max-width: 100%; line-height: 1.35; }
+.vcard.on { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc), 0 0 14px rgba(47, 123, 255, 0.45); }
 .swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.35), inset 0 4px 8px rgba(255, 255, 255, 0.35); }
 .swatch.on { border-color: #fff; box-shadow: 0 0 0 3px var(--acc), inset 0 -6px 10px rgba(0, 0, 0, 0.35); }
 .res-body { display: grid; gap: 6px; margin: 8px 0 6px; }

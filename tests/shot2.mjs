@@ -2,7 +2,7 @@
 // {name, w, h, lang, preset, gfx, mode, cam, hour, weather, biome, speed, wait, touch, ff, js, settings}
 import { chromium } from '/tmp/tools/node_modules/playwright/index.mjs';
 const c = JSON.parse(process.argv[2]);
-const out = c.out || '/workspace/work/shots_v2';
+const out = c.out || '/workspace/work/shots_v3';
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctxOpts = { viewport: { width: c.w || 960, height: c.h || 540 }, deviceScaleFactor: c.dpr || 1 };
 if (c.touch) { ctxOpts.hasTouch = true; ctxOpts.isMobile = true; ctxOpts.userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'; }
@@ -29,12 +29,13 @@ await p.evaluate(async (c) => {
   if (c.weather && c.weather !== 'auto') { g.weather.setState(c.weather, true); }
   if (c.ff) { g.autopilot = true; g.ai.drift = !!c.drift; g.ai.maxSpeed = c.maxSpeed || 30; g.fastForward(c.ff); g.autopilot = !!c.keepAuto; }
   if (c.js) await (new Function('g', c.js))(g);
+  g.frame(); g.sky.refreshEnv(); g.frame();
 }, c);
 await p.waitForTimeout((c.wait ?? 8) * 1000);
 await p.addStyleTag({ content: '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}' });
 if (c.js2) await p.evaluate((js) => (new Function('g', js))(window.__game), c.js2);
 await p.waitForTimeout(500);
-await p.screenshot({ path: `${out}/${c.name}.png`, timeout: 90000 });
+await p.screenshot({ path: `${out}/${c.name}.png`, timeout: 400000 });
 console.log(JSON.stringify(await p.evaluate(() => window.__game.stats())));
 console.log([...new Set(errs)].slice(0, 12).join('\n') || 'no errors');
 await b.close();
