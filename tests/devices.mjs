@@ -137,7 +137,7 @@ await p.waitForFunction(() => window.__game && window.__game.state === 'menu' &&
 await p.addStyleTag({ content: '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}' });
 const env = await p.evaluate(() => ({ dir: document.documentElement.dir, lang: document.documentElement.lang, touchUI: document.getElementById('hud').classList.contains('touch-ui'), sat: getComputedStyle(document.documentElement).getPropertyValue('--sal') }));
 ok(`${dev}/${lang} boots: dir=${env.dir} touchUI=${env.touchUI} safeAreaEmulated=${safeEmulated}`, env.dir === (lang === 'fa' ? 'rtl' : 'ltr') && env.touchUI === touch);
-const made = await p.evaluate(() => document.querySelector('#menu .made-by').textContent.replace(/[\u2066-\u2069]/g, '').trim());
+const made = await p.evaluate(() => document.querySelector('#about .made-about').textContent.replace(/[\u2066-\u2069]/g, '').trim());
 ok(`credit text "${made}"`, made === (lang === 'fa' ? 'ساخته شده توسط @blueqit' : 'Made by @blueqit'));
 
 if (dev === 'portrait') {

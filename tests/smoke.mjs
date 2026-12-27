@@ -25,7 +25,7 @@ await p.waitForFunction(() => window.__game && window.__game.state === 'menu' &&
 ok('menu reached', true, `${Date.now() - t0} ms`);
 const m = await p.evaluate(() => ({
   modes: [...document.querySelectorAll('.mode')].map((b) => b.dataset.mode).join(','),
-  made: document.querySelector('#menu .made-by').textContent.replace(/[\u2066-\u2069]/g, '').trim(),
+  made: document.querySelector('#about .made-about').textContent.replace(/[\u2066-\u2069]/g, '').trim(),
   title: document.title,
   acc: getComputedStyle(document.documentElement).getPropertyValue('--acc').trim(),
   sw: 'serviceWorker' in navigator,
@@ -34,7 +34,7 @@ ok('v2 modes free+drift only', m.modes === 'free,drift', m.modes);
 ok('credit line', m.made === 'Made by @blueqit' || m.made === 'ساخته شده توسط @blueqit', m.made);
 ok('blue theme accent', /^#(2f7bff|3|4|5)/i.test(m.acc) || m.acc.length > 0, m.acc);
 await p.screenshot({ path: out + '/menu.png', timeout: 110000 });
-const fa = await p.evaluate(() => { const g = window.__game; g.settings.lang = 'fa'; g.ui.applyLang(); const r = { dir: document.documentElement.dir, made: document.querySelector('#menu .made-by').textContent.replace(/[\u2066-\u2069]/g, '').trim() }; g.settings.lang = 'en'; g.ui.applyLang(); return r; });
+const fa = await p.evaluate(() => { const g = window.__game; g.settings.lang = 'fa'; g.ui.applyLang(); const r = { dir: document.documentElement.dir, made: document.querySelector('#about .made-about').textContent.replace(/[\u2066-\u2069]/g, '').trim() }; g.settings.lang = 'en'; g.ui.applyLang(); return r; });
 ok('Persian UI (rtl + credit)', fa.dir === 'rtl' && fa.made === 'ساخته شده توسط @blueqit', JSON.stringify(fa));
 const free = await p.evaluate(() => { const g = window.__game; g.startMode('free'); g.autopilot = true; const s = g.fastForward(6); return s; });
 ok('free drive runs', free.state === 'playing' && free.mode === 'free' && free.finite && free.speed > 5, `v=${(free.speed * 3.6).toFixed(0)}km/h tiles=${free.tiles} chunks=${free.chunks}`);
