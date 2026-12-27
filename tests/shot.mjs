@@ -36,6 +36,18 @@ export const SHOTS = {
   v4_snow: { ...V('rally'), mode: 'free', cam: 'chase', hour: 12.5, weather: 'snow', biome: 1, speed: 12, w: 1280, h: 720, wait: 4 },
   v4_texture_closeup: { ...V('rally'), mode: 'free', cam: 'chase', hour: 15, weather: 'clear', biome: 2, speed: 0, w: 1280, h: 720, wait: 4, js: 'g.rig.setMode("orbit"); g.rig.orbit.auto = false; g.rig.orbit.pitch = 0.5; g.rig.orbit.dist = 4.2; g.rig.orbit.yaw = 1.2;' },
   v4_mobile_hud_fa: { ...PHONE, lang: 'fa', mode: 'free', cam: 'chase', hour: 10, weather: 'clear', biome: 0, speed: 18, wait: 4, settings: { controls: { touchMode: 'buttons' }, vehicle: 'supercar', traffic: 'off' } },
+  // v5 release set
+  v5_cockpit_supercar: { ...V('supercar'), mode: 'free', cam: 'cockpit', hour: 11.5, weather: 'clear', biome: 4, speed: 14, w: 1280, h: 720, wait: 4 },
+  v5_cockpit_rally: { ...V('rally'), mode: 'free', cam: 'cockpit', hour: 15, weather: 'clear', biome: 2, speed: 14, w: 1280, h: 720, wait: 4 },
+  v5_cockpit_truck: { ...V('truck'), mode: 'free', cam: 'cockpit', hour: 10, weather: 'cloudy', biome: 0, speed: 12, w: 1280, h: 720, wait: 4 },
+  v5_ext_muscle_f34: { ...V('muscle'), mode: 'free', cam: 'chase', hour: 16.5, weather: 'clear', biome: 3, speed: 0, w: 1280, h: 720, wait: 4, js: 'g.rig.free.held = true; g.rig.free.yaw = 2.45; g.rig.free.pitch = 0.08;' },
+  v5_ext_suv_f34: { ...V('suv'), mode: 'free', cam: 'chase', hour: 11, weather: 'clear', biome: 4, speed: 0, w: 1280, h: 720, wait: 4, js: 'g.rig.free.held = true; g.rig.free.yaw = 2.45; g.rig.free.pitch = 0.08;' },
+  v5_sunset: { ...V('supercar'), mode: 'free', cam: 'chase', hour: 17.55, weather: 'clear', biome: 1, speed: 14, w: 1280, h: 720, wait: 4 },
+  v5_night: { ...V('supercar'), mode: 'free', cam: 'chase', hour: 22.5, weather: 'clear', biome: 0, speed: 14, w: 1280, h: 720, wait: 4, js: 'g.sys.lights = 1;' },
+  v5_rain_wet_road: { ...V('supercar'), mode: 'free', cam: 'chase', hour: 15, weather: 'rain', biome: 0, speed: 12, w: 1280, h: 720, wait: 4, js: 'g.sys.lights = 1; g.weather.roadWet = 1;' },
+  v5_nitro: { ...V('supercar'), mode: 'free', cam: 'chase', hour: 19.2, weather: 'clear', biome: 4, speed: 16, w: 1280, h: 720, wait: 3, js: 'g.sys.lights = 1; const poll = g.input.poll.bind(g.input); g.input.poll = (dt, sp) => { const o = poll(dt, sp); o.throttle = 0.8; o.nitro = 1; return o; };' },
+  v5_mobile_hud_fa: { ...PHONE, lang: 'fa', mode: 'free', cam: 'chase', hour: 10, weather: 'clear', biome: 0, speed: 18, wait: 4, settings: { controls: { touchMode: 'buttons' }, vehicle: 'supercar', traffic: 'off' } },
+  v5_garage_en: { lang: 'en', w: 1280, h: 720, wait: 3, js2: "g.ui.openGarage(); for (let k = 0; k < 24; k++) { g.last = performance.now() - 100; g.frame(); }", settings: { vehicle: 'supercar' } },
 };
 const names = which === 'all' ? Object.keys(SHOTS) : which.split(',');
 let bad = 0;

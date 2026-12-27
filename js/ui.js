@@ -12,6 +12,7 @@ import { slotsFor, optionsFor, optionLabel, partsOf, perfSummary, PART_LABELS } 
 const $ = (id) => document.getElementById(id);
 const PAINTS = ['#1846d6', '#0a1f5c', '#2fa8ff', '#e8edf5', '#0d0e12', '#c1121f', '#ff7a00', '#f5c400', '#0e8a5f', '#6b2fd6', '#7f8790', '#e04d8f'];
 const WX_ICON = {
+  clearNight: '<svg viewBox="0 0 24 24"><path d="M15.5 3.2a8.6 8.6 0 104.9 14.6A7.2 7.2 0 0115.5 3.2z" fill="#dfe8ff"/><circle cx="6" cy="5" r="1" fill="#dfe8ff"/><circle cx="19.5" cy="9" r="0.8" fill="#dfe8ff"/></svg>',
   clear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#ffd24a"/><g stroke="#ffd24a" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></g></svg>',
   cloudy: '<svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 000-8 6 6 0 00-11.3 1.8A3.2 3.2 0 007 18z" fill="#c9d6ee"/></svg>',
   rain: '<svg viewBox="0 0 24 24"><path d="M7 14h10a4 4 0 000-8 6 6 0 00-11.3 1.8A3.2 3.2 0 007 14z" fill="#9fb3d6"/><g stroke="#5ec8ff" stroke-width="2" stroke-linecap="round"><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/></g></svg>',
@@ -191,27 +192,32 @@ export class UI {
     const save = () => g.saveSettings();
     const gfx = (key, apply = true) => (v) => { s.gfx[key] = v; s.preset = 'custom'; save(); if (apply) g.applyGraphics(); const ps = body.querySelector('select[data-preset]'); if (ps) ps.value = 'custom'; };
     if (this.setTab === 'graphics') {
-      const ps = this.select([['low', t('low')], ['medium', t('medium')], ['high', t('high')], ['ultra', t('ultra')], ['custom', t('custom')]], () => s.preset, (v) => {
+      const ps = this.select([['battery', t('battery')], ['low', t('low')], ['medium', t('medium')], ['high', t('high')], ['ultra', t('ultra')], ['custom', t('custom')]], () => s.preset, (v) => {
         if (v !== 'custom') { s.preset = v; s.gfx = { ...PRESETS[v] }; save(); g.applyGraphics(); this.buildSettings(); }
       });
       ps.dataset.preset = '1';
       add(this.field(t('preset'), ps));
       add(this.field(t('autoQuality'), this.toggle(() => s.autoQuality, (v) => { s.autoQuality = v; save(); })));
       let sl = this.slider(0.5, 1.25, 0.05, () => s.gfx.resScale, gfx('resScale')); add(this.field(t('resScale'), sl.r, sl.v));
-      sl = this.slider(500, 1800, 50, () => s.gfx.drawDist, gfx('drawDist')); add(this.field(t('drawDist'), sl.r, sl.v));
+      sl = this.slider(400, 1800, 50, () => s.gfx.drawDist, gfx('drawDist')); add(this.field(t('drawDist'), sl.r, sl.v));
       sl = this.slider(0.3, 1.5, 0.05, () => s.gfx.treeDensity, gfx('treeDensity')); add(this.field(t('treeDensity'), sl.r, sl.v));
       sl = this.slider(0, 500, 10, () => s.gfx.treeHQ ?? 300, gfx('treeHQ')); add(this.field(t('treeHQ'), sl.r, sl.v));
       add(this.field(t('grassLevel'), this.select([['0', t('off')], ['1', t('low')], ['2', t('high')], ['3', t('ultra')]], () => s.gfx.grass ?? 0, (v) => gfx('grass')(+v))));
       add(this.field(t('cloudQ'), this.select([['1', t('cloudsLayered')], ['2', t('cloudsVolumetric')]], () => s.gfx.cloudQ ?? 1, (v) => gfx('cloudQ')(+v))));
       add(this.field(t('reflections'), this.toggle(() => !!s.gfx.reflections, gfx('reflections'))));
-      add(this.field(t('texSize'), this.select([['512', '512'], ['1024', '1024']], () => s.gfx.texSize ?? 1024, (v) => gfx('texSize')(+v))));
+      add(this.field(t('texSize'), this.select([['256', '256'], ['512', '512'], ['1024', '1024']], () => s.gfx.texSize ?? 1024, (v) => gfx('texSize')(+v))));
       sl = this.slider(0, 400, 10, () => s.gfx.particles, gfx('particles')); add(this.field(t('particles'), sl.r, sl.v));
       add(this.field(t('shadows'), this.toggle(() => s.gfx.shadows, gfx('shadows'))));
       add(this.field(t('post'), this.toggle(() => s.gfx.post, gfx('post'))));
       add(this.field(t('bloom'), this.toggle(() => s.gfx.bloom, gfx('bloom'))));
       add(this.field(t('ssao'), this.toggle(() => s.gfx.ssao, gfx('ssao'))));
-      add(this.field(t('msaa'), this.select([['0', t('off')], ['4', '4×']], () => s.gfx.msaa, (v) => gfx('msaa')(+v))));
+      add(this.field(t('msaa'), this.select([['0', t('off')], ['2', '2×'], ['4', '4×']], () => s.gfx.msaa, (v) => gfx('msaa')(+v))));
       add(this.field(t('mirrors'), this.toggle(() => s.gfx.mirrors, gfx('mirrors'))));
+      add(this.field(t('clearcoat'), this.toggle(() => !!s.gfx.clearcoat, gfx('clearcoat'))));
+      add(this.field(t('carReflect'), this.toggle(() => !!s.gfx.carReflect, gfx('carReflect'))));
+      add(this.field(t('godRays'), this.toggle(() => !!s.gfx.godRays, gfx('godRays'))));
+      add(this.field(t('motionBlur'), this.toggle(() => !!s.gfx.motionBlur, gfx('motionBlur'))));
+      add(this.field(t('nitroBloom'), this.toggle(() => !!s.gfx.nitroBloom, gfx('nitroBloom'))));
       add(this.field(t('physicsHz'), this.select([['120', '120'], ['180', '180'], ['240', '240']], () => s.gfx.physicsHz, (v) => gfx('physicsHz')(+v))));
       add(this.field(t('showFps'), this.toggle(() => s.showFps, (v) => { s.showFps = v; save(); })));
     } else if (this.setTab === 'world') {
@@ -245,7 +251,7 @@ export class UI {
       sl = this.slider(0.4, 2, 0.05, () => c.steerSpeed, (v) => { c.steerSpeed = v; save(); }); add(this.field(t('steerSpeed'), sl.r, sl.v));
       add(this.field(t('vibration'), this.toggle(() => c.vibration, (v) => { c.vibration = v; save(); })));
       const h = document.createElement('h3'); h.textContent = t('keyBindings'); h.style.gridColumn = '1/-1'; add(h);
-      const names = { throttle: 'gas', brake: 'brk', left: '◀', right: '▶', handbrake: 'hbShort', shiftUp: '▲', shiftDown: '▼', clutch: 'Clutch', camera: 'camera', reset: 'reset', lookBack: 'Look back', lights: 'lights', indLeft: 'indLeft', indRight: 'indRight', hazard: 'hazard', wipers: 'wipers', horn: 'horn', photo: 'photo', map: 'map', pause: 'paused' };
+      const names = { throttle: 'gas', brake: 'brk', left: '◀', right: '▶', handbrake: 'hbShort', shiftUp: '▲', shiftDown: '▼', clutch: 'Clutch', camera: 'camera', reset: 'reset', nitro: 'nitro', lookBack: 'Look back', lights: 'lights', indLeft: 'indLeft', indRight: 'indRight', hazard: 'hazard', wipers: 'wipers', horn: 'horn', photo: 'photo', map: 'map', pause: 'paused' };
       for (const action of Object.keys(DEFAULT_KEYS)) {
         const b = document.createElement('button'); b.className = 'keybtn';
         const label = () => (s.keys[action] || []).map((k) => k.replace(/^Key/, '').replace(/^Arrow/, '↕').replace('Left', 'L').replace('Right', 'R')).join(' / ');
@@ -358,6 +364,14 @@ export class UI {
     const gear = car.gear === 0 ? 'N' : car.gear < 0 ? 'R' : num(car.gear);
     const gl = $('gearLbl'); gl.textContent = gear; gl.classList.toggle('red', car.rpm > 7600);
     $('rpmFill').style.width = `${(clamp(car.rpm / 8500, 0, 1) * 100).toFixed(1)}%`;
+    if (state.nitro) {
+      const n = state.nitro, q = Math.round(n.amt * 50) / 50, key = q + (n.on ? 'o' : '') + (n.ready ? 'r' : '');
+      if (key !== this._nitroKey) {
+        this._nitroKey = key;
+        const f = $('nitroFill'); f.style.transform = `scaleX(${q})`; f.classList.toggle('on', n.on);
+        const b = $('tNitro'); if (b) { b.style.setProperty('--n', q); b.classList.toggle('empty', !n.ready); }
+      }
+    }
     const aids = [];
     if (car.tcs < 0.95) aids.push('TCS');
     if (car.escActive) aids.push('ESC');
@@ -366,7 +380,8 @@ export class UI {
     $('indLHud').classList.toggle('on', !!sys.indL);
     $('indRHud').classList.toggle('on', !!sys.indR);
     if (biome !== this._biome) { this._biome = biome; $('biomeChip').textContent = BIOMES[biome].name[getLang()] || BIOMES[biome].name.en; }
-    if (weather.state !== this._wx) { this._wx = weather.state; $('wxIcon').innerHTML = WX_ICON[weather.state] || ''; $('wxIcon').title = t('wx_' + weather.state); }
+    const wxKey = weather.state === 'clear' && state.night > 0.5 ? 'clearNight' : weather.state; // v5: moon on clear nights
+    if (wxKey !== this._wx) { this._wx = wxKey; $('wxIcon').innerHTML = WX_ICON[wxKey] || ''; $('wxIcon').title = t('wx_' + weather.state); }
     const tr = Math.round(temp);
     if (tr !== this._temp) { this._temp = tr; $('tempLbl').textContent = `${num(tr)}°`; }
     $('fps').textContent = s.showFps ? `${num(Math.round(fps))} ${t('fps')}` : '';
@@ -471,6 +486,8 @@ export class UI {
     const edge = (id, name) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); g.audio.unlock(); g.input.touchEdges.add(name); T.active = true; });
     edge('tUp', 'shiftUp'); edge('tDown', 'shiftDown');
     edge('tLights', 'lights'); edge('tIndL', 'indLeft'); edge('tIndR', 'indRight'); edge('tHazard', 'hazard'); edge('tWipers', 'wipers');
+    const nb = $('tNitro');
+    if (nb) hold(nb, () => { T.nitro = 1; nb.classList.add('on'); }, () => { T.nitro = 0; nb.classList.remove('on'); }, false);
     const horn = $('tHorn');
     hold(horn, () => { T.horn = 1; }, () => { T.horn = 0; }, false);
     // steering buttons: LEFT button always steers left (-1), RIGHT always right (+1)

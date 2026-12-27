@@ -58,7 +58,7 @@ void main(){
 }`;
 const BLUR = `uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;
 void main(){ float s = 0.0; for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) s += texture2D(tSrc, vUv + vec2(float(x), float(y)) * uTexel).r; gl_FragColor = vec4(vec3(s / 25.0), 1.0); }`;
-const COMPOSITE = `uniform sampler2D tScene, tBloom, tAO; uniform float uBloom, uExposure, uVignette, uSpeed, uTime, uAO, uGrain, uSat, uLines;
+const COMPOSITE = `uniform sampler2D tScene, tBloom, tAO, tRays; uniform float uBloom, uExposure, uVignette, uSpeed, uTime, uAO, uGrain, uSat, uLines, uRays; uniform vec2 uSunUV; uniform vec3 uRayCol;
 varying vec2 vUv;
 vec3 aces(vec3 x){ // fitted ACES (Narkowicz/Hill)
   const mat3 i = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
@@ -93,6 +93,14 @@ void main(){
     c += vec3(0.9, 0.95, 1.0) * streak * thin * uLines * 0.35 * dot(c, vec3(0.3)) + streak * thin * uLines * 0.04;
   }
   c += texture2D(tBloom, uv).rgb * uBloom;
+  // v5 sun rays (High+): radial march toward the sun over a small blurred bright-pass mip
+  if (uRays > 0.01) {
+    vec2 dv = (uSunUV - uv) / 12.0; vec2 sp = uv; float dec = 1.0, acc = 0.0;
+    float jit = fract(sin(dot(uv * 431.0, vec2(12.9898, 78.233))) * 43758.5453);
+    sp += dv * jit;
+    for (int i = 0; i < 12; i++) { sp += dv; acc += dot(texture2D(tRays, sp).rgb, vec3(0.33)) * dec; dec *= 0.9; }
+    c += uRayCol * acc * uRays * 0.06 * smoothstep(1.3, 0.2, length((uSunUV - uv) * vec2(1.6, 1.0)));
+  }
   c *= uExposure;
   c = aces(c);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -123,7 +131,7 @@ export class Post {
     this.blurMat = fsMat(BLUR, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.compMat = fsMat(COMPOSITE, {
       tScene: { value: null }, tBloom: { value: null }, tAO: { value: null }, uBloom: { value: 0.08 }, uExposure: { value: 1 },
-      uVignette: { value: 0.35 }, uSpeed: { value: 0 }, uTime: { value: 0 }, uAO: { value: 0 }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uLines: { value: 0 },
+      uVignette: { value: 0.35 }, uSpeed: { value: 0 }, uTime: { value: 0 }, uAO: { value: 0 }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uLines: { value: 0 }, tRays: { value: null }, uRays: { value: 0 }, uSunUV: { value: new THREE.Vector2(0.5, 0.5) }, uRayCol: { value: new THREE.Color(1, 0.8, 0.6) },
     });
     this.w = 0; this.h = 0;
     this.targets = null;
@@ -229,6 +237,10 @@ export class Post {
     c.uExposure.value = p.exposure;
     c.uSpeed.value = p.speedBlur || 0;
     c.uLines.value = p.speedLines || 0;
+    c.uRays.value = this.bloom && p.rays ? p.rays : 0;
+    c.tRays.value = this.bloom ? T.mips[Math.min(2, T.mips.length - 1)].texture : this.black;
+    if (p.sunUV) c.uSunUV.value.copy(p.sunUV);
+    if (p.rayCol) c.uRayCol.value.copy(p.rayCol);
     c.uVignette.value = p.vignette ?? 0.35;
     c.uTime.value = (c.uTime.value + 0.017) % 100;
     this.pass(this.compMat, null);

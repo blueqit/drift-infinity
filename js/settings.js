@@ -15,18 +15,46 @@ export const isMobile = (() => {
   return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (touch && /Macintosh/.test(ua));
 })();
 
-// Low / Medium stay light for phones: no GPU grass on Low, sparse grass on
-// Medium, LQ trees beyond a short range, layered (not ray-marched) clouds,
-// no water reflections. High / Ultra go all-out.
+// Device class (v5). Phones and tablets (iOS and Android alike) are found by
+// touch + small screen / mobile UA; low-end ones by deviceMemory /
+// hardwareConcurrency where the browser exposes them, else (iOS) by a small
+// 2x screen (SE / 8-class iPhones).
+export const device = (() => {
+  if (typeof navigator === 'undefined') return { cls: 'desktop', lowEnd: false };
+  const ua = navigator.userAgent || '';
+  const touch = (navigator.maxTouchPoints || 0) > 1;
+  const sw = (typeof screen !== 'undefined' && screen.width) || 1280, sh = (typeof screen !== 'undefined' && screen.height) || 720;
+  const minSide = Math.min(sw, sh);
+  const ios = /iPhone|iPad|iPod/.test(ua) || (touch && /Macintosh/.test(ua));
+  const mobUA = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (touch && /Macintosh/.test(ua));
+  const cls = !mobUA && !(touch && minSide <= 900) ? 'desktop' : (minSide <= 540 ? 'phone' : 'tablet');
+  const mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0;
+  const dpr = (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1;
+  let lowEnd = false;
+  if (cls !== 'desktop') lowEnd = (mem && mem <= 3) || (cores && cores <= 4 && !ios) || (ios && minSide <= 375 && dpr <= 2);
+  else lowEnd = (mem && mem <= 4) || (cores && cores <= 2);
+  return { cls, lowEnd: !!lowEnd, ios };
+})();
+
+// Quality presets (v5: every preset cheaper than v4; phones never start above
+// Low). shaderQ picks the terrain/road shader path (0: 2-3 taps, no detail
+// noise; 1: 3-4 taps; 2: full). dprCap caps devicePixelRatio before resScale.
+// Effect flags: clearcoat (physical car paint), carReflect (planar mirror of
+// the car on the wet road), godRays, motionBlur (camera blur, car sharp),
+// nitroBloom (selective bloom of the nitro flame; needs post+bloom).
 export const PRESETS = {
-  low: { resScale: 0.7, drawDist: 600, treeDist: 430, treeDensity: 0.55, treeHQ: 0, lqDist: 0, macroDist: 360, understorey: false, grass: 0, cloudQ: 1, reflections: false, texSize: 512, photoTex: 256, shadows: false, shadowRes: 1024, post: false, bloom: false, ssao: false, msaa: 0, particles: 80, mirrors: false, physicsHz: 120, detail: 0.6 },
-  medium: { resScale: 0.85, drawDist: 850, treeDist: 620, treeDensity: 0.8, treeHQ: 115, lqDist: 0, macroDist: 470, understorey: true, grass: 1, cloudQ: 1, reflections: false, texSize: 512, photoTex: 512, shadows: true, shadowRes: 1024, post: true, bloom: true, ssao: false, msaa: 0, particles: 160, mirrors: false, physicsHz: 180, detail: 1 },
-  high: { resScale: 1.0, drawDist: 1100, treeDist: 820, treeDensity: 1.0, treeHQ: 200, lqDist: 0, macroDist: 540, understorey: true, grass: 2, cloudQ: 2, reflections: true, texSize: 1024, photoTex: 512, shadows: true, shadowRes: 2048, post: true, bloom: true, ssao: false, msaa: 4, particles: 260, mirrors: true, physicsHz: 240, detail: 1 },
-  ultra: { resScale: 1.0, drawDist: 1450, treeDist: 1050, treeDensity: 1.25, treeHQ: 300, lqDist: 0, macroDist: 640, understorey: true, grass: 3, cloudQ: 2, reflections: true, texSize: 1024, photoTex: 512, shadows: true, shadowRes: 4096, post: true, bloom: true, ssao: true, msaa: 4, particles: 400, mirrors: true, physicsHz: 240, detail: 1 },
+  battery: { resScale: 0.62, dprCap: 1.5, drawDist: 440, treeDist: 300, treeDensity: 0.42, treeHQ: 0, lqDist: 0, macroDist: 260, understorey: false, grass: 0, cloudQ: 1, reflections: false, texSize: 256, photoTex: 256, shadows: false, shadowRes: 512, post: false, bloom: false, ssao: false, msaa: 0, particles: 36, mirrors: false, mirrorRate: 0, physicsHz: 120, detail: 0.5, shaderQ: 0, clearcoat: false, carReflect: false, godRays: false, motionBlur: false, nitroBloom: false },
+  low: { resScale: 0.75, dprCap: 1.5, drawDist: 520, treeDist: 370, treeDensity: 0.5, treeHQ: 0, lqDist: 0, macroDist: 320, understorey: false, grass: 0, cloudQ: 1, reflections: false, texSize: 256, photoTex: 256, shadows: false, shadowRes: 1024, post: false, bloom: false, ssao: false, msaa: 0, particles: 60, mirrors: true, mirrorRate: 4, physicsHz: 120, detail: 0.6, shaderQ: 1, clearcoat: false, carReflect: false, godRays: false, motionBlur: false, nitroBloom: false },
+  medium: { resScale: 0.85, dprCap: 1.5, drawDist: 780, treeDist: 580, treeDensity: 0.75, treeHQ: 100, lqDist: 0, macroDist: 440, understorey: true, grass: 1, cloudQ: 1, reflections: false, texSize: 512, photoTex: 512, shadows: true, shadowRes: 1024, post: true, bloom: true, ssao: false, msaa: 0, particles: 140, mirrors: true, mirrorRate: 3, physicsHz: 180, detail: 1, shaderQ: 2, clearcoat: true, carReflect: false, godRays: false, motionBlur: false, nitroBloom: true },
+  high: { resScale: 1.0, dprCap: 1.5, drawDist: 1000, treeDist: 760, treeDensity: 0.95, treeHQ: 170, lqDist: 0, macroDist: 520, understorey: true, grass: 2, cloudQ: 2, reflections: true, texSize: 1024, photoTex: 512, shadows: true, shadowRes: 1536, post: true, bloom: true, ssao: false, msaa: 2, particles: 220, mirrors: true, mirrorRate: 2, physicsHz: 240, detail: 1, shaderQ: 2, clearcoat: true, carReflect: true, godRays: true, motionBlur: true, nitroBloom: true },
+  ultra: { resScale: 1.0, dprCap: 2, drawDist: 1450, treeDist: 1050, treeDensity: 1.25, treeHQ: 300, lqDist: 0, macroDist: 640, understorey: true, grass: 3, cloudQ: 2, reflections: true, texSize: 1024, photoTex: 512, shadows: true, shadowRes: 4096, post: true, bloom: true, ssao: true, msaa: 4, particles: 400, mirrors: true, mirrorRate: 2, physicsHz: 240, detail: 1, shaderQ: 2, clearcoat: true, carReflect: true, godRays: true, motionBlur: true, nitroBloom: true },
 };
+// default preset for this device: phones/tablets Low (Battery when low-end),
+// desktop Medium (Low on weak machines); never High automatically
+export const defaultPreset = () => (device.cls !== 'desktop' ? (device.lowEnd ? 'battery' : 'low') : (device.lowEnd ? 'low' : 'medium'));
 // grass levels -> [clumps per grid side, radius m]
 export const GRASS_LEVELS = [[0, 0], [110, 28], [190, 42], [260, 55]];
-export const PRESET_ORDER = ['low', 'medium', 'high', 'ultra'];
+export const PRESET_ORDER = ['battery', 'low', 'medium', 'high', 'ultra'];
 
 export const DEFAULT_KEYS = {
   throttle: ['KeyW', 'ArrowUp'],
@@ -39,6 +67,7 @@ export const DEFAULT_KEYS = {
   clutch: ['KeyK'],
   camera: ['KeyC'],
   reset: ['KeyR'],
+  nitro: ['KeyN'],
   lookBack: ['KeyB'],
   lights: ['KeyL'],
   indLeft: ['KeyZ'],
@@ -51,10 +80,10 @@ export const DEFAULT_KEYS = {
   pause: ['Escape', 'KeyP'],
 };
 
-export const SETTINGS_VERSION = 4;
+export const SETTINGS_VERSION = 5;
 
 export function defaultSettings() {
-  const preset = isMobile ? 'low' : 'high';
+  const preset = defaultPreset();
   return {
     v: SETTINGS_VERSION,
     lang: (typeof navigator !== 'undefined' && /^fa/i.test(navigator.language || '')) ? 'fa' : 'en',
@@ -77,7 +106,7 @@ export function defaultSettings() {
     seed: Math.floor(Math.random() * 1e9),
     showFps: false,
     vehicle: 'supercar',
-    traffic: preset === 'low' ? 'off' : 'low', // off | low | normal
+    traffic: preset === 'low' || preset === 'battery' ? 'off' : 'low', // off | low | normal
   };
 }
 
@@ -114,13 +143,24 @@ export function loadSettings() {
       // v4: named presets pick up the impostor / macro-tile distances; custom keeps its values + new defaults
       if (!old.gfx && PRESETS[s.preset]) s.gfx = { ...PRESETS[s.preset] }; // a preset name alone picks its values
       if (s.v < 4) { if (PRESETS[s.preset]) s.gfx = { ...PRESETS[s.preset] }; else s.gfx = { ...PRESETS.medium, ...s.gfx }; s.v = 4; }
+      // v5: named presets pick up the lighter v5 values; phones that were left
+      // on an automatically chosen High/Ultra drop to the device default;
+      // custom settings keep their values and gain the new fields
+      if (s.v < 5) {
+        if (PRESETS[s.preset]) {
+          if (device.cls !== 'desktop' && s.autoQuality !== false && (s.preset === 'high' || s.preset === 'ultra')) s.preset = defaultPreset();
+          s.gfx = { ...PRESETS[s.preset] };
+        } else s.gfx = { ...PRESETS.medium, ...s.gfx, dprCap: 1.5, shaderQ: s.gfx && s.gfx.detail < 0.8 ? 1 : 2 };
+        s.v = 5; saveSettings(s);
+      }
+      if (s.gfx) for (const [k, v] of Object.entries(PRESETS[s.preset] || PRESETS.medium)) if (s.gfx[k] === undefined) s.gfx[k] = v;
       if (s.gfx && s.gfx.photoTex === undefined) s.gfx.photoTex = (PRESETS[s.preset] || PRESETS.medium).photoTex; // v4 photo textures
       s.vehicle = migrateVehicleId(s.vehicle);
       if (!VEHICLE_IDS.includes(s.vehicle)) s.vehicle = 'supercar';
       migrateLegacyTunes();
       if (s.vehicle !== old.vehicle) saveSettings(s);
       if (s.traffic === true) s.traffic = 'low';
-      if (!['off', 'low', 'normal'].includes(s.traffic)) s.traffic = s.preset === 'low' ? 'off' : 'low';
+      if (!['off', 'low', 'normal'].includes(s.traffic)) s.traffic = s.preset === 'low' || s.preset === 'battery' ? 'off' : 'low';
       for (const k of Object.keys(DEFAULT_KEYS)) if (!s.keys[k]) s.keys[k] = DEFAULT_KEYS[k].slice();
       return s;
     }

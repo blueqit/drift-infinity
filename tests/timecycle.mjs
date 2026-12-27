@@ -70,6 +70,9 @@ const L = await p.evaluate(async () => {
   const g = window.__game, out = [];
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 36; const ctx = cv.getContext('2d', { willReadFrequently: true });
   g.vehicle.vel && g.vehicle.vel.fill && g.vehicle.vel.fill(0);
+  // warm up at noon first: terrain/vegetation tiles stream in over the first frames after
+  // startMode (a one-off step that is not part of the day cycle)
+  for (let k = 0; k < 40; k++) { g.settings.timeOfDay = 'cycle'; g.hour = 12; g.hourTarget = null; g.sky.envT = 0; g.last = performance.now() - 16.7; g.frame(); }
   const t0 = performance.now();
   for (let i = 0; i <= 240; i++) {
     const h = ((i * 6) / 60 + 12) % 24; // start at noon, every 6 game minutes

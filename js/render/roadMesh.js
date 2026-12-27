@@ -128,7 +128,7 @@ export class RoadManager {
       tex: true,
       vertexPars: 'attribute vec2 aRd; attribute vec2 aKerb; attribute float aDirt; varying vec2 vRd; varying vec2 vKerb; varying float vDirt;',
       vertexMain: 'vRd = aRd; vKerb = aKerb; vDirt = aDirt;',
-      fragPars: 'varying vec2 vRd; varying vec2 vKerb; varying float vDirt;\n' + BUMP_GLSL,
+      fragPars: 'varying vec2 vRd; varying vec2 vKerb; varying float vDirt; uniform sampler2D tCarRefl; uniform float uCarRefl; uniform vec2 uResInv;\n' + BUMP_GLSL,
       colorFrag: /* glsl */ `
         float u = vRd.x, s = vRd.y, au = abs(u);
         vec2 p = vec2(u, s);
@@ -147,6 +147,12 @@ export class RoadManager {
         asph *= 1.0 - 0.45 * crack * aaMid;
         float wear = smoothstep(0.7, 0.0, abs(au - 1.85)) + 0.6 * smoothstep(0.7, 0.0, abs(au - 3.75));
         asph *= 1.0 - 0.12 * wear;
+        #if DI_Q > 0
+        // v5: aggregate grain - light and dark stones in the binder (fades out before it aliases)
+        float agg = dhash12(floor(p * 38.0));
+        float aggK = (1.0 - smoothstep(0.004, 0.025, fw)) * (1.0 - 0.6 * wear);
+        asph *= 1.0 + (step(0.95, agg) * 0.1 - step(agg, 0.05) * 0.07) * aggK;
+        #endif
         asph += vec3(0.012) * smoothstep(0.9, 0.0, abs(au - 2.8)) * (1.0 - wear);
         float dash = step(fract(s / 12.0), 0.5);
         float centre = (1.0 - smoothstep(0.07, 0.1, au)) * dash;
@@ -159,12 +165,19 @@ export class RoadManager {
         vec3 dirtC = dt.rgb * vec3(0.92, 0.8, 0.66) * (0.95 + 0.15 * n) * (1.0 - 0.18 * ruts);
         dirtC *= 0.94 + 0.06 * sin(s * 3.1 + n * 4.0) * (1.0 - ruts); // washboard
         vec4 gvE = texAR(tGravel, p, 0.6, 0.23, 0.05);
+        #if DI_Q > 0
+        dirtC *= 1.0 + (step(0.92, dhash12(floor(p * 22.0) + 3.0)) * 0.12 - 0.03) * (1.0 - smoothstep(0.006, 0.04, fw)); // pebbles
+        #endif
         dirtC = mix(dirtC, gvE.rgb * vec3(1.05, 0.95, 0.8), smoothstep(3.9, 5.4, au + n) * 0.8);
         col = mix(col, dirtC, dirtK);
         float hgt = mix(asp.a, dt.a - ruts * 0.2, dirtK);
         // ---- shoulder / kerbs / verge ----
         float shoulder = smoothstep(${H}, ${H} + 0.12, au);
+        #if DI_Q >= 2
         vec4 gv = texAR(tGravel, p, 0.55, 0.19, 0.05);
+        #else
+        vec4 gv = gvE;
+        #endif
         vec3 grav = gv.rgb * 1.05 * (0.85 + 0.3 * n);
         float kerbSide = u < 0.0 ? vKerb.x : vKerb.y;
         float kerbBand = step(${H}, au) * (1.0 - step(${H} + 0.95, au)) * step(0.5, kerbSide) * (1.0 - dirtK);
@@ -173,31 +186,61 @@ export class RoadManager {
         col = mix(col, mix(grav, dirtC * 0.95, dirtK * 0.6), shoulder);
         hgt = mix(hgt, mix(gv.a, 0.6, kerbBand), shoulder);
         float verge = smoothstep(${E}, ${E} + 0.6, au);
+        #if DI_Q > 0
         vec4 grs = texAR(tGrass, p, 0.3, 0.07, 0.02);
+        #else
+        vec4 grs = vec4(vec3(0.19, 0.29, 0.075) * (0.75 + 0.5 * n), 0.5);
+        #endif
         vec3 vergeC = mix(grav * 0.9, grs.rgb * uBiomeGrass / vec3(0.19, 0.29, 0.075), smoothstep(0.35, 0.75, vnoise(p * 1.7) * (1.0 - dirtK)));
         col = mix(col, vergeC, verge);
+        col *= 1.0 - 0.14 * smoothstep(${E} - 0.7, ${E}, au) * (1.0 - smoothstep(${E}, ${E} + 0.5, au)); // v5: corner AO where the shoulder meets the verge / wall line
         // ---- wet: darker + puddles in dips ----
-        float puddle = smoothstep(0.56, 0.63, fbm3(p * 0.22 + 1.7)) * (1.0 - shoulder) * smoothstep(0.35, 0.8, uWet);
+        // v5: puddles collect in the worn wheel tracks and along the edges; damp halo around each
+        float pudN = fbm3(p * vec2(0.22, 0.13) + 1.7) + 0.07 * wear + 0.05 * smoothstep(${H} - 1.4, ${H} - 0.2, au) - 0.04 * dirtK;
+        float puddle = smoothstep(0.55, 0.6, pudN) * (1.0 - shoulder) * smoothstep(0.35, 0.8, uWet);
+        float damp = smoothstep(0.46, 0.56, pudN) * (1.0 - shoulder) * uWet;
         float wet = uWet * (1.0 - verge * 0.4);
         col *= mix(1.0, mix(0.55, 0.45, dirtK), wet);
+        col *= 1.0 - 0.18 * puddle;
         // ---- snow with cleared tyre tracks ----
         float tracks = smoothstep(0.45, 0.15, abs(au - 1.95)) + smoothstep(0.45, 0.15, abs(au - 3.65));
         float snowK = uSnowCover * clamp(1.0 - tracks * 0.85 + (n - 0.5) * 0.6 + shoulder * 0.8, 0.0, 1.0);
         snowK = smoothstep(0.15, 0.6, snowK) * uSnowCover;
+        #if DI_Q >= 2
         vec4 sn = texAR(tSnow, p, 0.25, 0.07, 0.02);
+        #else
+        vec4 sn = vec4(vec3(0.8, 0.84, 0.9) * (0.92 + 0.08 * n), 0.5);
+        #endif
         col = mix(col, sn.rgb, snowK);
         col = mix(col, col * vec3(0.82, 0.84, 0.88) + 0.02, uSnowCover * tracks * (1.0 - shoulder) * 0.6); // slush
         diffuseColor.rgb = col;
-        float rWet = wet * (1.0 - snowK); float rPud = puddle * (1.0 - snowK); float rPaint = paintA * (1.0 - shoulder); float rKerb = kerbBand; float rSnow = snowK; float rDirt = dirtK; float rH = hgt; float rShoulder = shoulder;
+        float rWet = wet * (1.0 - snowK); float rPud = puddle * (1.0 - snowK); float rDamp = damp * (1.0 - snowK); float rGvA = gv.a; float rPaint = paintA * (1.0 - shoulder); float rKerb = kerbBand; float rSnow = snowK; float rDirt = dirtK; float rH = hgt; float rShoulder = shoulder;
       `,
       roughFrag: `
         roughnessFactor = mix(0.82, 0.6, rPaint);
         roughnessFactor = mix(roughnessFactor, 0.92, rDirt);
+        #if DI_Q >= 2
         roughnessFactor = mix(roughnessFactor, mix(0.7, 0.98, texture2D(tGravelN, p * 0.55).a), rShoulder * (1.0 - rDirt) * (1.0 - rKerb));
+        #else
+        roughnessFactor = mix(roughnessFactor, mix(0.7, 0.98, rGvA), rShoulder * (1.0 - rDirt) * (1.0 - rKerb));
+        #endif
         roughnessFactor = mix(roughnessFactor, 0.6, rKerb);
         roughnessFactor = mix(roughnessFactor, mix(0.22, 0.5, rDirt), rWet);
+        roughnessFactor = mix(roughnessFactor, 0.12, rDamp * (1.0 - rDirt * 0.5));
         roughnessFactor = mix(roughnessFactor, 0.03, rPud);
         roughnessFactor = mix(roughnessFactor, 0.55, rSnow);
+      `,
+      emissiveFrag: `
+        #if DI_Q >= 2
+        if (uCarRefl > 0.5) {
+          // smeared along the screen vertical like a real wet-road reflection (sharper in puddles)
+          vec2 ruv = gl_FragCoord.xy * uResInv;
+          float sm = mix(0.018, 0.006, rPud);
+          vec4 cr = texture2D(tCarRefl, ruv) * 0.4 + texture2D(tCarRefl, ruv + vec2(0.0, sm)) * 0.35 + texture2D(tCarRefl, ruv + vec2(0.0, sm * 2.2)) * 0.25;
+          float kr = (rWet * 0.12 + rDamp * 0.28 + rPud * 0.75) * (1.0 - rSnow) * (1.0 - rShoulder * 0.7);
+          totalEmissiveRadiance += cr.rgb * cr.a * kr;
+        }
+        #endif
       `,
       normalFrag: `
         if (uDetail > 0.7) {
@@ -205,7 +248,7 @@ export class RoadManager {
           vec3 nd = unpackN(texture2D(tDirtN, p * 0.22), 1.2);
           vec3 ng = unpackN(texture2D(tGravelN, p * 0.55), 1.2);
           vec3 tn = normalize(mix(mix(na, nd, rDirt), ng, rShoulder * (1.0 - rDirt * 0.5)));
-          tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), clamp(rPud + rSnow * 0.7 + (1.0 - aaMid) * 0.6, 0.0, 1.0)));
+          tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), clamp(rPud + rWet * 0.45 + rSnow * 0.7 + (1.0 - aaMid) * 0.6, 0.0, 1.0))); // v5: water fills the texture -> fewer sparkles
           normal = nmap(normal, vViewPosition, p, tn);
         }
       `,

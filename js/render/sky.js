@@ -8,7 +8,7 @@ import { clamp, lerp, smoothstep } from '../util.js';
 
 const mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-export const TOD_PRESETS = { dawn: 6.75, day: 13.0, sunset: 17.35, night: 23.0 };
+export const TOD_PRESETS = { dawn: 6.75, day: 13.0, sunset: 17.55, night: 23.0 }; // v5 sunset: sun ~6 deg (long, warm, soft shadows)
 
 function sunDirAt(hour) {
   const t = ((hour - 6) / 12) * Math.PI;
@@ -434,6 +434,7 @@ export class Sky {
     this.dome.position.copy(camera.position);
 
     U.uFogColor.value.setRGB(...fog);
+    U.uMist.value = clamp(0.2 + 0.28 * a.golden + 0.12 * (1 - a.day) + 0.3 * fogAmt - 0.15 * dust, 0, 0.75); // v5 mountain mist band
     U.uFogDensity.value = this.fogBase * lerp(1.25, 1.0, a.day) * (1 + fogAmt * 7 + storm * 1.2 + (w ? w.rainAmt : 0) * 1.5 + (w ? w.snowAmt : 0) * 2.5);
     U.uSunColor.value.setRGB(...a.sunCol).multiplyScalar(sunDim);
     U.uSunDir.value.copy(a.sunDir);
@@ -473,6 +474,7 @@ export class Sky {
     this.lightDir = lightDir;
     this.sun.color.copy(T.c0.setRGB(0.55, 0.65, 1.0).lerp(T.c1.setRGB(...a.sunCol), ws));
     this.sun.intensity = a.sunI + moonI + flash * 2.5;
+    this.sun.shadow.radius = 1.6 + 2.4 * a.golden; // v5: softer PCF penumbra when the sun is low
     // overcast skies soften shadows (less direct light, more diffuse)
     this.sun.shadow.intensity = clamp(1 - 0.55 * smoothstep(0.45, 1.0, cloud) - 0.3 * fogAmt, 0.25, 1);
     this.sun.position.copy(focus).addScaledVector(lightDir, 150);
@@ -532,20 +534,21 @@ export class Sky {
     if (!R.enabled || !this.water.visible) return;
     const level = U.uWaterLevel.value;
     if (camera.position.y < level + 0.2) return;
-    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const T = this._rT || (this._rT = { s: new THREE.Vector2(), n: new THREE.Vector3(0, 1, 0), pp: new THREE.Vector3(), cp: new THREE.Vector3(), v: new THREE.Vector3(), rot: new THREE.Matrix4(), look: new THREE.Vector3(), tg: new THREE.Vector3(), vis: [] });
+    const size = renderer.getDrawingBufferSize(T.s);
     const w = Math.max(64, Math.floor(size.x * R.scale)), h = Math.max(64, Math.floor(size.y * R.scale));
     if (!R.rt || R.rt.width !== w || R.rt.height !== h) {
       if (R.rt) R.rt.dispose();
       R.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
     }
     const cam = R.cam;
-    const n = new THREE.Vector3(0, 1, 0);
-    const planePos = new THREE.Vector3(camera.position.x, level, camera.position.z);
-    const camPos = camera.getWorldPosition(new THREE.Vector3());
-    const view = new THREE.Vector3().subVectors(planePos, camPos).reflect(n).negate().add(planePos);
-    const rot = new THREE.Matrix4().extractRotation(camera.matrixWorld);
-    const look = new THREE.Vector3(0, 0, -1).applyMatrix4(rot).add(camPos);
-    const target = new THREE.Vector3().subVectors(planePos, look).reflect(n).negate().add(planePos);
+    const n = T.n;
+    const planePos = T.pp.set(camera.position.x, level, camera.position.z);
+    const camPos = camera.getWorldPosition(T.cp);
+    const view = T.v.subVectors(planePos, camPos).reflect(n).negate().add(planePos);
+    const rot = T.rot.extractRotation(camera.matrixWorld);
+    const look = T.look.set(0, 0, -1).applyMatrix4(rot).add(camPos);
+    const target = T.tg.subVectors(planePos, look).reflect(n).negate().add(planePos);
     cam.position.copy(view);
     cam.up.set(0, 1, 0).applyMatrix4(rot).reflect(n);
     cam.lookAt(target);
@@ -557,12 +560,12 @@ export class Sky {
     tm.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     tm.multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     R.plane.set(n, -level + 0.05);
-    const vis = hide.map((o) => o.visible);
-    hide.forEach((o) => { o.visible = false; });
+    const vis = T.vis; vis.length = 0;
+    for (const o of hide) { vis.push(o.visible); o.visible = false; }
     this.water.visible = false;
     const prevClip = renderer.clippingPlanes, prevT = renderer.getRenderTarget(), sh = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
-    renderer.clippingPlanes = [R.plane];
+    renderer.clippingPlanes = R.planes || (R.planes = [R.plane]);
     renderer.setRenderTarget(R.rt);
     renderer.clear();
     renderer.render(scene, cam);

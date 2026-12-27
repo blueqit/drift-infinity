@@ -47,7 +47,11 @@ export class TerrainManager {
         vec4 gr = texAR(tGrass, wp, 0.3, 0.071, 0.013);
         gr.rgb *= vColor.rgb / vec3(0.19, 0.29, 0.075);
         gr.rgb = mix(gr.rgb, gr.rgb * vec3(1.25, 1.1, 0.72), smoothstep(0.6, 0.85, fbm3(wp * 0.012 + 7.0)) * 0.3); // dry patches
+        #if DI_Q >= 2
         vec4 ff = texAR(tForest, wp, 0.32, 0.09, 0.02);
+        #else
+        vec4 ff = vec4(gr.rgb * vec3(0.78, 0.86, 0.72) * (0.85 + 0.3 * n2), gr.a);
+        #endif
         float forestK = vMisc2.x * smoothstep(0.35, 0.7, n1 + 0.1) * 0.75;
         ff.rgb *= vec3(0.75, 0.82, 0.7);
         vec4 sa = texAR(tSand, wp, 0.18, 0.05, 0.01);
@@ -62,16 +66,25 @@ export class TerrainManager {
         // beaches + lake shore
         float yl = vWPos.y - uWaterLevel;
         float beach = (1.0 - smoothstep(0.5, 2.6, yl + n2 * 0.8)) * clamp(vMisc2.y * 1.6 + desertK, 0.0, 1.0);
+        #if DI_Q >= 2
         vec4 sand2 = texAR(tSand, wp, 0.25, 0.06, 0.02);
+        #else
+        vec4 sand2 = sa;
+        #endif
         col = mix(col, sand2, beach * (1.0 - rockW * 0.6));
         // gravel close to the road
+        #if DI_Q >= 2
         vec4 gv = texAR(tGravel, wp, 0.55, 0.2, 0.05);
+        #else
+        vec4 gv = vec4(rk.rgb * (0.8 + 0.4 * n2), rk.a);
+        #endif
         col = mix(col, gv * vec4(0.9, 0.88, 0.85, 1.0), vMisc.z * (0.55 + 0.45 * n2));
         // underwater: darker, green-blue with depth
         float under = smoothstep(0.05, -2.5, yl);
         col.rgb = mix(col.rgb, col.rgb * vec3(0.35, 0.48, 0.45), under);
         col.rgb *= mix(1.0, 0.62, smoothstep(0.35, -0.05, yl) * (1.0 - under)); // wet band at the waterline
         // meadow flowers (close range only)
+        #if DI_Q > 0
         if (fwT < 0.08) {
           vec2 fc = floor(wp * 3.0);
           float fh = dhash12(fc);
@@ -79,8 +92,13 @@ export class TerrainManager {
           vec3 fcol = fh > 0.997 ? vec3(0.9, 0.85, 0.2) : fh > 0.993 ? vec3(0.85, 0.15, 0.12) : fh > 0.99 ? vec3(0.55, 0.35, 0.85) : vec3(0.92);
           col.rgb = mix(col.rgb, fcol, fl * vMisc2.z * (1.0 - smoothstep(0.03, 0.08, fwT)));
         }
+        #endif
         // snow: mountain caps + accumulated weather snow on flat ground
+        #if DI_Q >= 2
         vec4 sn = texAR(tSnow, wp, 0.2, 0.06, 0.02);
+        #else
+        vec4 sn = vec4(vec3(0.8, 0.84, 0.9) * (0.92 + 0.08 * n2), 0.5);
+        #endif
         float cap = vMisc.x * smoothstep(95.0, 140.0, vWPos.y + (n1 - 0.5) * 50.0) * (1.0 - smoothstep(0.3, 0.55, slope + (fbm3(wp * 0.02 + 3.0) - 0.5) * 0.35)); // rock shows through on steeper, streaky ground
         float weatherSnow = uSnowCover * smoothstep(0.55, 0.25, slope + (n2 - 0.5) * 0.25) * (1.0 - under);
         float tSnow = clamp(max(cap, weatherSnow * (0.75 + 0.25 * n1)), 0.0, 1.0);
@@ -89,8 +107,10 @@ export class TerrainManager {
         // rain-darkened ground
         col.rgb *= 1.0 - uWet * 0.28 * (1.0 - tSnow) * (1.0 - desertK * 0.5);
         // shore foam
+        #if DI_Q > 0
         float foamLine = 1.0 - smoothstep(0.0, 0.18, abs(yl - 0.06 - 0.06 * sin(uTime * 1.3 + wp.x * 0.25 + wp.y * 0.18)));
         col.rgb = mix(col.rgb, vec3(0.85, 0.9, 0.92), foamLine * 0.7 * smoothstep(0.3, 0.7, vnoise(wp * 1.5 + uTime * 0.2)) * (1.0 - tSnow));
+        #endif
         diffuseColor.rgb = col.rgb;
         float tH = col.a; float tRockW = rockW;
       `,
@@ -99,8 +119,19 @@ export class TerrainManager {
         if (uDetail > 0.7) {
           float bfw = fwidth(vWPos.x);
           float bh = tH * (1.0 - smoothstep(0.15, 1.2, bfw)) * uDetail;
-          normal = perturbN(-vViewPosition, normal, bh, 0.35 + 0.4 * tRockW);
+          normal = perturbN(-vViewPosition, normal, bh, 0.35 + 0.4 * tRockW * (1.0 - tSnow));
         }
+        #if DI_Q > 0
+        // v5: rock cracks from the rock normal map (one tap, dominant-axis projection)
+        if (tRockW * (1.0 - tSnow) > 0.08) {
+          vec3 an = abs(wn);
+          vec2 ruv = (an.x > an.z ? vWPos.zy : vWPos.xy) * 0.11;
+          if (an.y > max(an.x, an.z)) ruv = vWPos.xz * 0.11;
+          vec3 rn = unpackN(texture2D(tRockN, ruv), 1.6);
+          float rk2 = tRockW * (1.0 - tSnow) * (1.0 - smoothstep(0.2, 1.5, fwidth(vWPos.x)));
+          normal = normalize(mix(normal, nmap(normal, vViewPosition, ruv, rn), rk2));
+        }
+        #endif
       `,
     }, 'terrain');
     this.material.userData.terrain = true;

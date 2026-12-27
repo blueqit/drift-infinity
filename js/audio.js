@@ -443,5 +443,30 @@ export class AudioSys {
     s.connect(f); f.connect(g); g.connect(this.engineBus);
     s.start(t); s.stop(t + 0.55);
   }
+  // v5 nitro: a rising whoosh on engage + a continuous hiss/roar while burning (k 0..1, every frame)
+  nitro(k, on) {
+    if (!this.ready) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (!this.nit) {
+      const src = this.loopNoise(this.white);
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9; bp.frequency.value = 900;
+      const lo = this.loopNoise(this.brown);
+      const lg = ctx.createGain(); lg.gain.value = 0.6;
+      const g = ctx.createGain(); g.gain.value = 0;
+      src.connect(bp); bp.connect(g); lo.connect(lg); lg.connect(g); g.connect(this.engineBus);
+      this.nit = { bp, g, was: false };
+    }
+    const N = this.nit;
+    if (on && !N.was) {
+      const s = ctx.createBufferSource(); s.buffer = this.white;
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
+      f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(4200, t + 0.35);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+      s.connect(f); f.connect(g); g.connect(this.engineBus); s.start(t); s.stop(t + 0.65);
+    }
+    N.was = on;
+    N.g.gain.setTargetAtTime(clamp(k, 0, 1) * 0.32, t, on ? 0.05 : 0.15);
+    N.bp.frequency.setTargetAtTime(700 + 1500 * k, t, 0.08);
+  }
   ui() { this.click(0.08, 4200); }
 }

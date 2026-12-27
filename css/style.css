@@ -207,6 +207,13 @@ svg { fill: currentColor; }
 .t-shift button:active { background: rgba(47, 123, 255, 0.5); }
 .t-hb { width: 52px; height: 52px; border-radius: 50%; background: rgba(6, 16, 40, 0.5); border: 1px solid rgba(120, 170, 255, 0.35); font-weight: 900; font-size: 13px; color: #dce8ff; }
 .t-hb.on { background: rgba(94, 200, 255, 0.45); }
+.t-nitro { --n: 1; width: 52px; height: 40px; border-radius: 12px; border: 1px solid rgba(255, 150, 80, 0.5); color: #fff3e6; font-weight: 900; font-size: 11px; line-height: 1; padding: 0 2px; background: linear-gradient(to top, rgba(255, 110, 40, 0.55) calc(var(--n) * 100%), rgba(6, 16, 40, 0.5) calc(var(--n) * 100%)); }
+.t-nitro.on { box-shadow: 0 0 14px rgba(120, 190, 255, 0.85); border-color: #9fd0ff; }
+.t-nitro.empty { opacity: 0.55; }
+.nitro-row { display: flex; align-items: center; gap: 6px; justify-content: flex-end; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; color: #ffd6b8; margin-top: 4px; }
+.nitrobar { width: 74px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.nitrobar i { display: block; height: 100%; width: 100%; border-radius: 3px; background: linear-gradient(90deg, #ff6a2a, #ffc04a); transform-origin: left; }
+.nitrobar i.on { background: linear-gradient(90deg, #4aa8ff, #c9ecff); }
 .pedal { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; transition: transform 0.07s; transform-origin: 50% 100%; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45)); }
 .pedal svg { display: block; }
 .pedal span { position: absolute; bottom: 30%; font-size: 10px; font-weight: 900; letter-spacing: 0.1em; color: rgba(220, 235, 255, 0.85); text-shadow: 0 1px 4px #000; pointer-events: none; }

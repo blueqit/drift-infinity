@@ -9,14 +9,14 @@ import { WeatherSystem } from './world/weather.js';
 import { DS, EDGE } from './world/road.js';
 import { Vehicle } from './physics/vehicle.js';
 import { AutoPilot } from './physics/ai.js';
-import { U, setTextures } from './render/shaders.js';
+import { U, setTextures, setShaderTier } from './render/shaders.js';
 import { TextureFactory } from './render/textures.js';
 import { Sky, TOD_PRESETS } from './render/sky.js';
 import { TerrainManager } from './render/terrainMesh.js';
 import { RoadManager } from './render/roadMesh.js';
 import { makePropMaterials, makeTreeGeometries, makeUnderstorey, makeRockGeometry } from './render/props.js';
 import { TreeImpostors } from './render/impostors.js';
-import { VehicleModel } from './render/vehicles.js';
+import { VehicleModel, PAINT_OPTS } from './render/vehicles.js';
 import { Cockpit, INTERIOR } from './render/cockpit.js';
 import { Traffic } from './game/traffic.js';
 import { Smoke, SkidMarks, Sparks } from './render/effects.js';
@@ -29,7 +29,7 @@ import { AudioSys } from './audio.js';
 import { UI } from './ui.js';
 import { t, fmtInt, num, getLang } from './i18n.js';
 import { DriftScore } from './game/scoring.js';
-import { loadSettings, saveSettings, loadTune, saveTune, loadBest, saveBest, PRESETS, PRESET_ORDER, GRASS_LEVELS, isMobile } from './settings.js';
+import { loadSettings, saveSettings, loadTune, saveTune, loadBest, saveBest, PRESETS, PRESET_ORDER, GRASS_LEVELS, isMobile, device } from './settings.js';
 import { clamp, lerp, smoothstep } from './util.js';
 
 const SPAWN_F = 200;
@@ -66,7 +66,7 @@ class Game {
     const s = this.settings;
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !isMobile, powerPreference: 'high-performance', stencil: false });
+      renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: device.cls === 'desktop' && !s.gfx.post, powerPreference: 'high-performance', stencil: false });
     } catch (e) {
       document.querySelector('#loading .hint').textContent = 'WebGL2 is required. ' + e.message;
       throw e;
@@ -95,7 +95,8 @@ class Game {
     this.propMats = makePropMaterials();
     // vegetation geometry is shared by every world; tree impostor atlas baked once
     this.vegShared = { treeGeos: makeTreeGeometries(), under: makeUnderstorey(), rockGeo: makeRockGeometry() };
-    this.impCell = (s.gfx.texSize || 1024) <= 512 && s.preset === 'low' ? 128 : 256;
+    this.impCell = (s.gfx.texSize || 1024) <= 512 && (s.gfx.shaderQ ?? 2) < 2 ? 128 : 256;
+    setShaderTier(s.gfx.shaderQ ?? 2);
     this.impostors = new TreeImpostors(renderer, this.vegShared.treeGeos, this.propMats, this.impCell);
     this.sky = new Sky(renderer, this.scene);
     this.rig = new CameraRig(this.camera, null, this.canvas);
@@ -227,6 +228,7 @@ class Game {
       this.car3d.dispose();
     }
     this.car3d = new VehicleModel(id, this.tune.paint, { parts: this.tune.parts });
+    this.applyClearcoat();
     this.scene.add(this.car3d.root);
     if (deferCockpit && this.cockpit) { this.cockpitStale = true; this.audio.setProfile(this.car3d.id, this.car3d.p.engineProfile); return; }
     this.buildCockpit();
@@ -317,9 +319,26 @@ class Game {
     if (this.roads) this.roads.setQuality(q);
     this.sky.setDrawDistance(g.drawDist);
   }
+  // clear coat (v5 toggle): physical paint lobe on, or off (one specular lobe, cheaper)
+  applyClearcoat() {
+    const on = this.settings.gfx.clearcoat !== false;
+    PAINT_OPTS.clearcoat = on;
+    const roots = [this.car3d && this.car3d.root, ...(this.traffic ? this.traffic.pool.map((p) => p.model.root) : [])].filter(Boolean);
+    for (const r of roots) r.traverse((o) => {
+      if (!o.material) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (!m.isMeshPhysicalMaterial) continue;
+        if (m.userData.cc0 === undefined) m.userData.cc0 = m.clearcoat;
+        const want = on ? m.userData.cc0 : 0;
+        if (m.clearcoat !== want) { m.clearcoat = want; m.needsUpdate = true; }
+      }
+    });
+  }
   async applyGraphics() {
     const g = this.settings.gfx;
     const r = this.renderer;
+    setShaderTier(g.shaderQ ?? 2);
+    this.applyClearcoat();
     this.applyQualityToManagers();
     if (this.terrain) this.terrain.setShadows(g.shadows);
     r.shadowMap.enabled = g.shadows;
@@ -376,7 +395,8 @@ class Game {
 
   resize() {
     const g = this.settings.gfx;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // v5: devicePixelRatio is capped per preset (phones/desktop 1.5, Ultra 2) before the render scale
+    const dpr = Math.min(window.devicePixelRatio || 1, g.dprCap || 1.5);
     const scale = (g.resScale || 1) * (this.dynScale || 1);
     this.renderer.setPixelRatio(dpr * scale);
     this.renderer.setSize(innerWidth, innerHeight, false);
@@ -444,7 +464,10 @@ class Game {
     this.state = 'garage';
     this.ui.hide('menu');
     this.rig.setMode('orbit');
-    this.rig.orbit.dist = 6.2 * this.carScale(); this.rig.orbit.pitch = 0.1; this.rig.orbit.auto = true;
+    // v5: open on the front three-quarter view (yaw from the car's heading); slow auto-orbit starts after ~10 s idle
+    const fz = this.vehicle.axis(2);
+    this.rig.orbit.yaw = Math.atan2(fz[0], fz[2]) + 0.7;
+    this.rig.orbit.dist = 6.2 * this.carScale(); this.rig.orbit.pitch = 0.12; this.rig.orbit.auto = false; this.rig.orbit.idle = -6;
     this.cockpit.root.visible = false; this.car3d.setInteriorMode(false);
     this._gv = null; this.frameGarageView();
   }
@@ -533,6 +556,10 @@ class Game {
     const running = this.state === 'playing' || this.state === 'menu';
     if (running) this.simulate(dt, ctl);
     this.updateCarSystems(dt, ctl);
+    // v5 battery: while paused the scene is static, so redraw only every 10th frame
+    // (settings changes still show within ~0.2 s); the canvas keeps the last image
+    this._pf = this.state === 'paused' ? (this._pf || 0) + 1 : 0;
+    if (this._pf > 3 && this._pf % 10 !== 0) return;
     this.updateVisuals(dt, ctl, running);
     this.adaptiveQuality(dt);
   }
@@ -631,6 +658,10 @@ class Game {
     const ph = this.cockpit.wiperStroke;
     if (this.state === 'playing' && this.cockpit.wipersMoving && ((prevPh < 0.5 && ph >= 0.5) || ph < prevPh)) this.audio.wiper(this.rig.mode === 'cockpit', wm === 'fast' ? 1.5 : 1);
     this.cockpit.rainU.uSpeedW.value = Math.abs(v.forwardSpeed);
+    // nitro flame + sound (glow > 1 only with bloom: selective bloom of the flame)
+    const g = this.settings.gfx, nk = v.nitroK || 0;
+    this.car3d.setNitro(nk, g.post && g.bloom && g.nitroBloom ? 3.2 : 1.4, this.wiperTime);
+    if (this.state === 'playing' || nk > 0.01) this.audio.nitro(this.state === 'playing' ? nk : 0, this.state === 'playing' && v.nitroOn);
   }
 
   simulate(dt, ctl) {
@@ -665,7 +696,8 @@ class Game {
     const scr = this.scrapes; scr.length = 0;
     while (this.acc >= h && steps < 30) {
       this.prev.pos = v.pos.slice(); this.prev.q = v.q.slice();
-      v.step(h, { ...inp, shiftUp: steps === 0 && shiftUp, shiftDown: steps === 0 && shiftDown }, opts);
+      const si = Object.assign(this._stepIn || (this._stepIn = {}), inp); si.shiftUp = steps === 0 && shiftUp; si.shiftDown = steps === 0 && shiftDown;
+      v.step(h, si, opts);
       maxImpact = Math.max(maxImpact, v.impact);
       // barrier / ground scrapes of this substep (sparks, scrape sound)
       if (v.contacts) for (const c of v.contacts) if (scr.length < 24 && (c.kind !== 'wall' || c.slide > 1)) scr.push({ ...c, h });
@@ -860,7 +892,7 @@ class Game {
       rain: W.rainAmt, snow: W.snowAmt, wind: W.p.wind, water: w[3] * (1 - smoothstep(4, 18, pos[1] - U.uWaterLevel.value)), interior: this.rig.mode === 'cockpit',
     }, dt);
     // rear-view mirror: every 3rd frame, low resolution, no shadow pass, no grass/particles
-    if (this.cockpit.root.visible && this.cockpit.mirrorRT && (this.frameCount % 3) === 0) {
+    if (this.cockpit.root.visible && this.cockpit.mirrorRT && (this.frameCount % (s.gfx.mirrorRate || 3)) === 0) {
       const sh = this.renderer.shadowMap.autoUpdate; this.renderer.shadowMap.autoUpdate = false;
       const hideM = this._mirHide || (this._mirHide = []); hideM.length = 0;
       for (const o of [this.grass.mesh, this.wfx.rain.mesh, this.wfx.snow.mesh, this.smoke.mesh]) if (o) hideM.push(o);
@@ -869,7 +901,8 @@ class Game {
     }
     // HUD
     if (this.state === 'playing' || this.state === 'paused') {
-      this.ui.updateHud({ car: v, mode: this.mode, drift: this.drift, biome, fps: this.fpsAvg, cameraMode: this.rig.mode, dist: (f - this.distStart) * DS, sys: this.sys, lights: lm, wiper: this.wiperMode(), weather: W, temp: W.temperature(w, this.hour) });
+      this.ui.updateHud({ car: v, mode: this.mode, drift: this.drift, biome, fps: this.fpsAvg, cameraMode: this.rig.mode, dist: (f - this.distStart) * DS, sys: this.sys, lights: lm, wiper: this.wiperMode(), weather: W, temp: W.temperature(w, this.hour), night: this.sky.atmos.night, nitro: this._nitroSt || (this._nitroSt = { amt: 1, on: false, ready: true }) });
+      this._nitroSt.amt = v.nitro ?? 1; this._nitroSt.on = !!v.nitroOn; this._nitroSt.ready = !v.nitroLock && (v.nitro ?? 1) > 0.02;
       this.ui.updateTouchVisual(ctl.steer);
       this.mapT = (this.mapT || 0) - dt;
       if (s.showMap && this.mapT <= 0) { this.mapT = 0.08; this.ui.drawMinimap(this.world, v, f); }
@@ -889,14 +922,74 @@ class Game {
       for (const o of this.car3d.beamMeshes) if (o) hide.push(o);
       this.sky.renderReflection(this.renderer, this.scene, this.camera, hide);
     }
+    // v5: planar reflection of the player car on the wet road (High+): car-only layer,
+    // quarter-ish resolution (soft for free), every 2nd frame, composited in the road shader
+    this.renderCarReflection(s.gfx.carReflect && U.uWet.value > 0.06 && this.rig.mode !== 'cockpit' && (this.state === 'playing' || this.state === 'menu' || this.state === 'photo'));
+    // v5: in the dark the shadow pass is refreshed only every 20th frame (moonlight shadows are faint)
+    if (s.gfx.shadows) this.renderer.shadowMap.autoUpdate = this.sky.sun.intensity > 0.35 || (this.frameCount % 20) === 0;
     // render
     const speedBlur = this.rig.mode === 'chase' || this.rig.mode === 'hood' ? clamp((v.speed - 25) / 50, 0, 1) * 0.9 : clamp((v.speed - 30) / 60, 0, 1) * 0.5;
     const lines = this.rig.mode === 'chase' && this.state === 'playing' ? clamp((v.speed - 33) / 30, 0, 1) : 0;
+    // v5 sun rays (High+): sun projected to the screen; strongest with a low sun, gone under cloud / at night
+    let rays = 0;
+    const PP = this._pp || (this._pp = { sunUV: new THREE.Vector2(), rayCol: new THREE.Color(), v: new THREE.Vector3() });
+    if (s.gfx.godRays && s.gfx.post && s.gfx.bloom && this.rig.mode !== 'cockpit') {
+      const A = this.sky.atmos, sv = PP.v.copy(A.sunDir).multiplyScalar(2000).add(this.camera.position).project(this.camera);
+      if (sv.z < 1 && A.elev > -0.02) {
+        PP.sunUV.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5);
+        const off = Math.max(Math.abs(sv.x), Math.abs(sv.y));
+        rays = (0.55 + 0.9 * A.golden) * (1 - 0.85 * smoothstep(0.3, 0.9, W.p.cloud)) * (1 - smoothstep(1.0, 1.8, off)) * (1 - night);
+        PP.rayCol.setRGB(...A.sunCol);
+      }
+    }
     this.post.render(this.scene, this.camera, {
-      exposure: this.sky.atmos.exposure, bloom: 0.09 + night * 0.06 + W.lightning * 0.1, speedBlur: this.state === 'playing' ? speedBlur : 0,
+      exposure: this.sky.atmos.exposure, bloom: 0.09 + night * 0.06 + W.lightning * 0.1, speedBlur: this.state === 'playing' && s.gfx.motionBlur ? speedBlur : 0,
       vignette: this.state === 'photo' ? 0.3 : this.rig.mode === 'cockpit' ? 0.25 : 0.38, speedLines: lines,
+      rays, sunUV: PP.sunUV, rayCol: PP.rayCol,
     });
     if (this.captureNext) { this.captureNext = false; this.savePhoto(); }
+  }
+
+  renderCarReflection(on) {
+    U.uCarRefl.value = 0;
+    const R = this.carRefl || (this.carRefl = { cam: new THREE.PerspectiveCamera(), rt: null, s: new THREE.Vector2(), p: new THREE.Vector3(), q: new THREE.Vector3(), t: new THREE.Vector3(), d: new THREE.Vector3(), tagged: null, skip: 0 });
+    if (!on) { if (R.rt && !this.settings.gfx.carReflect) { R.rt.dispose(); R.rt = null; } return; }
+    const r = this.renderer;
+    const size = r.getDrawingBufferSize(R.s);
+    const w = Math.max(64, Math.floor(size.x * 0.4)), h = Math.max(64, Math.floor(size.y * 0.4));
+    if (!R.rt || R.rt.width !== w || R.rt.height !== h) { if (R.rt) R.rt.dispose(); R.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true }); R.skip = 0; }
+    // tag the car (layer 3) once per model; lights join the layer so it is lit
+    if (R.tagged !== this.car3d) {
+      R.tagged = this.car3d;
+      this.car3d.root.traverse((o) => { if (o.isMesh && o !== this.car3d.blob && o !== this.car3d.flame && !this.car3d.beamMeshes.includes(o)) o.layers.enable(3); });
+      this.sky.sun.layers.enable(3); this.sky.hemi.layers.enable(3);
+    }
+    U.uResInv.value.set(1 / size.x, 1 / size.y);
+    U.tCarRefl.value = R.rt.texture;
+    U.uCarRefl.value = 1;
+    if ((R.skip++ & 1) === 1) return; // half rate
+    // mirror the CAR (not the camera: a mirrored view matrix would flip triangle winding)
+    // about the horizontal plane through its ground contact; the sun and the sky/ground
+    // light are mirrored for the pass too, so the underside reads as dark as in a real reflection
+    const root = this.car3d.root, sun = this.sky.sun, hemi = this.sky.hemi, cam = this.camera;
+    const gy = this.car3d.blob.getWorldPosition(R.p).y;
+    const py = root.position.y, sy = root.scale.y;
+    root.position.y = 2 * gy - py; root.scale.y = -sy; root.updateMatrixWorld(true);
+    R.q.copy(sun.position).sub(sun.target.position); const spy = sun.position.y;
+    sun.position.y = sun.target.position.y - R.q.y; sun.updateMatrixWorld();
+    const hc = R.hc || (R.hc = new THREE.Color()); hc.copy(hemi.color); hemi.color.copy(hemi.groundColor); hemi.groundColor.copy(hc);
+    const shI = sun.shadow.intensity; sun.shadow.intensity = 0; // shadow lookups below the ground are meaningless
+    const mask = cam.layers.mask; cam.layers.set(3);
+    const prevT = r.getRenderTarget(), sh = r.shadowMap.autoUpdate, cc = r.getClearAlpha(), bg = this.scene.background;
+    r.shadowMap.autoUpdate = false; this.scene.background = null;
+    r.setRenderTarget(R.rt); r.setClearAlpha(0); r.clear();
+    r.render(this.scene, cam);
+    r.setRenderTarget(prevT); r.setClearAlpha(cc);
+    r.shadowMap.autoUpdate = sh; this.scene.background = bg;
+    cam.layers.mask = mask; sun.shadow.intensity = shI;
+    hemi.groundColor.copy(hemi.color); hemi.color.copy(hc);
+    sun.position.y = spy; sun.updateMatrixWorld();
+    root.position.y = py; root.scale.y = sy; root.updateMatrixWorld(true);
   }
 
   clockStr() {
@@ -975,29 +1068,33 @@ class Game {
   adaptiveQuality(dt) {
     if (this.state !== 'playing') return;
     const s = this.settings;
-    const L = this.aq || (this.aq = { level: 0, lowT: 0, highT: 0, upAt: -1e9, block: 0, t: 0 });
+    const L = this.aq || (this.aq = { level: 0, lowT: 0, highT: 0, upAt: -1e9, block: 0, t: 0, fails: 0 });
     L.t += dt;
     const fps = this.fpsAvg;
-    const mob = isMobile;
-    const ladder = mob ? [1, 0.9, 0.8, 0.72, 0.64, 0.56, 0.5] : [1, 0.92, 0.84, 0.76, 0.68, 0.6];
+    const ladder = this.aqLadder();
     const maxLevel = ladder.length - 1 + 3; // + shadows/grass/trees, draw distance, particles
-    L.lowT = fps < 55 ? L.lowT + dt : Math.max(0, L.lowT - dt * 0.5);
+    // v5: reacts in 0.35-0.9 s (resolution steps first, cheapest to see), climbs back only
+    // after 8 s of real headroom; a step that failed soon after climbing is blocked longer each time
+    // after any change wait one full FPS window (0.5 s) + a frame so the next decision sees the new cost
+    if (L.cool > 0) { L.cool -= dt; L.lowT = 0; L.highT = 0; return; }
+    L.lowT = fps < 52 ? L.lowT + dt : Math.max(0, L.lowT - dt * 0.5);
     L.highT = fps > 58.5 ? L.highT + dt : 0;
     if (L.block > 0) L.block -= dt;
     let changed = false;
-    if (L.lowT > (fps < 40 ? 0.8 : 1.6) && L.level < maxLevel && (this.playTime || 0) > 2) {
-      L.level += fps < 35 && L.level < ladder.length - 2 ? 2 : 1;
+    const wait = fps < 30 ? 0.35 : fps < 42 ? 0.6 : 0.9;
+    if (L.lowT > wait && L.level < maxLevel && (this.playTime || 0) > 1.5) {
+      L.level += fps < 30 && L.level < ladder.length - 2 ? 2 : 1;
       L.level = Math.min(L.level, maxLevel);
       L.lowT = 0; changed = true;
-      if (L.t - L.upAt < 20) L.block = 60;
-    } else if (L.highT > 7 && L.level > 0 && L.block <= 0) {
+      if (L.t - L.upAt < 20) { L.fails++; L.block = 30 * Math.min(4, L.fails); }
+    } else if (L.highT > 8 && L.level > 0 && L.block <= 0) {
       L.level--; L.highT = 0; L.upAt = L.t; changed = true;
     }
-    if (changed) this.applyAdaptive();
+    if (changed) { this.applyAdaptive(); L.cool = 0.6; }
     if (!s.autoQuality || (this.playTime || 0) < 6) return;
     this.slowT = fps < 30 && L.level >= maxLevel ? (this.slowT || 0) + dt : 0;
     const idx = PRESET_ORDER.indexOf(s.preset);
-    if (this.slowT > 5 && idx > 0) {
+    if (this.slowT > 4 && idx > 0) {
       this.slowT = 0;
       s.preset = PRESET_ORDER[idx - 1];
       s.gfx = { ...PRESETS[s.preset] };
@@ -1007,10 +1104,11 @@ class Game {
       this.ui.toast(`${t('qualityLowered')}: ${t(s.preset)}`, 2400);
     }
   }
+  aqLadder() { return device.cls !== 'desktop' ? [1, 0.9, 0.8, 0.72, 0.64, 0.57, 0.5] : [1, 0.9, 0.81, 0.73, 0.66, 0.6]; }
   // map the adaptive level onto the renderer / world settings
   applyAdaptive() {
     const L = this.aq || { level: 0 };
-    const ladder = isMobile ? [1, 0.9, 0.8, 0.72, 0.64, 0.56, 0.5] : [1, 0.92, 0.84, 0.76, 0.68, 0.6];
+    const ladder = this.aqLadder();
     const n = ladder.length - 1;
     const lv = L.level;
     this.dynScale = ladder[Math.min(lv, n)];

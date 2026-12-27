@@ -123,7 +123,7 @@ export function sharedMaterials() {
     chrome: P(new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.1, metalness: 1.0 }), 'chrome'),
     // side-mirror glass: dark, low reflection (a bright env reflection read as a
     // glowing blob from the driver's seat at night)
-    mirrorGlass: P(new THREE.MeshStandardMaterial({ color: 0x141a21, roughness: 0.08, metalness: 0.9, envMapIntensity: 0.45 }), 'mirrorG'),
+    mirrorGlass: P(new THREE.MeshStandardMaterial({ color: 0x7a838e, roughness: 0.06, metalness: 1.0, envMapIntensity: 0.85 }), 'mirrorG'),
     lens: P(new THREE.MeshPhysicalMaterial({ color: 0x0a0c10, roughness: 0.03, metalness: 0.2, transparent: true, opacity: 0.55, clearcoat: 1, clearcoatRoughness: 0.0, envMapIntensity: 1.6 }), 'lens'),
     housing: P(new THREE.MeshStandardMaterial({ color: 0x8d96a3, roughness: 0.22, metalness: 1.0 }), 'housing'),
     tailLens: P(new THREE.MeshPhysicalMaterial({ color: 0x3a0306, roughness: 0.08, metalness: 0.1, clearcoat: 1, transparent: true, opacity: 0.8 }), 'tailLens'),
@@ -631,17 +631,77 @@ export function batchWheels(root, wheels) {
 let BLOB_TEX = null;
 export function contactShadow(w, l) {
   if (!BLOB_TEX) {
+    // v5 contact AO: soft rounded body footprint + darker pads under the four tyres
     const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128;
     const c = cv.getContext('2d');
     c.fillStyle = '#000'; c.fillRect(0, 0, 64, 128);
-    c.setTransform(1, 0, 0, 2, 0, 0);
-    const g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
-    g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#c8c8c8'); g.addColorStop(1, '#000');
-    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+    c.filter = 'blur(7px)';
+    c.fillStyle = '#9a9a9a';
+    c.beginPath(); if (c.roundRect) c.roundRect(10, 12, 44, 104, 16); else c.rect(10, 12, 44, 104); c.fill();
+    c.filter = 'blur(4px)';
+    c.fillStyle = '#ffffff';
+    for (const x of [12, 52]) for (const y of [26, 102]) { c.beginPath(); c.ellipse(x, y, 7, 12, 0, 0, Math.PI * 2); c.fill(); }
+    c.filter = 'none';
     BLOB_TEX = new THREE.CanvasTexture(cv);
   }
-  const mat = new THREE.MeshBasicMaterial({ alphaMap: BLOB_TEX, color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false });
+  const mat = new THREE.MeshBasicMaterial({ alphaMap: BLOB_TEX, color: 0x000000, transparent: true, opacity: 0.68, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat);
   m.rotation.x = -Math.PI / 2; m.renderOrder = 1;
   return m;
+}
+
+// v5 cockpit view of the lower body. outer: positions copied, and every
+// vertex ahead of the windscreen foot (z0) is pressed down to the bonnet's
+// centre-line height of its own section (blended in over 0.2 m), so fender
+// peaks never rise over the dashboard; normals recomputed. inner: the same
+// positions, but only the triangles behind the windscreen foot (the inside
+// faces ahead of it are never seen from the seat and z-fought the bonnet).
+export function cockpitLower(geo, z0) {
+  const src = geo.attributes.position.array;
+  const P = new Float32Array(src);
+  const n = P.length / 3;
+  // bucket vertices into sections by z (loft sections share an exact z)
+  const top = new Map();
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    const k = Math.round(z * 2000);
+    const e = top.get(k) || { hw: 0, yc: -9 };
+    e.hw = Math.max(e.hw, Math.abs(x));
+    top.set(k, e);
+  }
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    const e = top.get(Math.round(z * 2000));
+    if (Math.abs(x) < e.hw * 0.22) e.yc = Math.max(e.yc, y);
+  }
+  for (let i = 0; i < n; i++) {
+    const z = P[i * 3 + 2];
+    const w = Math.min(1, Math.max(0, (z - (z0 - 0.2)) / 0.2));
+    if (w <= 0) continue;
+    const e = top.get(Math.round(z * 2000));
+    if (!(e.yc > -9)) continue;
+    const y = P[i * 3 + 1];
+    if (y > e.yc) P[i * 3 + 1] = y + (e.yc - y) * w;
+  }
+  const outer = new THREE.BufferGeometry();
+  outer.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  outer.setIndex(geo.index.clone());
+  for (const gr of geo.groups) outer.addGroup(gr.start, gr.count, gr.materialIndex);
+  outer.computeVertexNormals();
+  const inner = new THREE.BufferGeometry();
+  inner.setAttribute('position', outer.attributes.position);
+  inner.setAttribute('normal', outer.attributes.normal);
+  const idx = geo.index.array, keep = [];
+  const lim = z0 - 0.05;
+  for (const gr of geo.groups) {
+    const start = keep.length;
+    for (let t = gr.start; t < gr.start + gr.count; t += 3) {
+      const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+      if ((P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3 < lim) keep.push(a, b, c);
+    }
+    inner.addGroup(start, keep.length - start, gr.materialIndex);
+  }
+  inner.setIndex(keep);
+  outer.userData.sharedGeo = false;
+  return { outer, inner };
 }

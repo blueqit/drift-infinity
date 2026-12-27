@@ -14,6 +14,7 @@ export const U = {
   uNight: { value: 0 },
   uWet: { value: 0 },
   uCamPos: { value: new THREE.Vector3() },
+  uMist: { value: 0.3 },
   uDetail: { value: 1 },
   uBiomeGrass: { value: new THREE.Color(0.16, 0.26, 0.09) },
   // v2: weather + procedural texture set (filled by setTextures)
@@ -23,11 +24,19 @@ export const U = {
   uLightning: { value: 0 },
   uWaterLevel: { value: 0 },
   uHeadlights: { value: 0 },
+  // v5: planar reflection of the player car on the wet road (High+)
+  tCarRefl: { value: null }, uCarRefl: { value: 0 }, uResInv: { value: new THREE.Vector2(1, 1) },
   tAsphalt: { value: null }, tAsphaltN: { value: null }, tDirt: { value: null }, tDirtN: { value: null },
   tGravel: { value: null }, tGravelN: { value: null }, tGrass: { value: null }, tForest: { value: null },
   tRock: { value: null }, tRockN: { value: null }, tSand: { value: null }, tSnow: { value: null },
   tBark: { value: null }, tBarkN: { value: null }, tBirch: { value: null }, tBirchN: { value: null }, tLeaves: { value: null },
 };
+
+// Shader quality tier (v5): 0 = Battery, 1 = Low, 2 = Medium+. Injected as
+// DI_Q into every patched shader and part of the program cache key, so the
+// cheap paths (fewer texture taps, fewer noise octaves) compile separately.
+export const QUALITY = { tier: 2 };
+export function setShaderTier(t) { QUALITY.tier = Math.max(0, Math.min(2, t | 0)); }
 
 export function setTextures(tex) {
   const map = { asphalt: 'tAsphalt', asphaltN: 'tAsphaltN', dirt: 'tDirt', dirtN: 'tDirtN', gravel: 'tGravel', gravelN: 'tGravelN', grass: 'tGrass', forest: 'tForest', rock: 'tRock', rockN: 'tRockN', sand: 'tSand', snow: 'tSnow', bark: 'tBark', barkN: 'tBarkN', birch: 'tBirch', birchN: 'tBirchN', leaves: 'tLeaves' };
@@ -41,6 +50,19 @@ uniform sampler2D tAsphalt, tAsphaltN, tDirt, tDirtN, tGravel, tGravelN, tGrass,
 uniform float uSnowCover, uRain, uWind, uLightning, uWaterLevel;
 vec4 texD(sampler2D t, vec2 uv){ vec4 c = texture2D(t, uv); return vec4(c.rgb * c.rgb, c.a); }
 // two scales, the second rotated by ~37 deg, blended by low-frequency noise
+#if DI_Q < 2
+// cheap path: one tap, tiling broken by a single low-frequency value noise
+vec4 texAR(sampler2D t, vec2 p, float s1, float s2, float k){
+  vec4 c = texD(t, p * s1);
+  c.rgb *= 0.9 + 0.2 * vnoise(p * k * 3.1 + 5.0);
+  return c;
+}
+vec4 triplanar(sampler2D t, vec3 p, vec3 n, float s){
+  vec3 a = abs(n);
+  vec2 uv = a.y > max(a.x, a.z) ? p.xz : (a.x > a.z ? p.zy : p.xy);
+  return texD(t, uv * s);
+}
+#else
 vec4 texAR(sampler2D t, vec2 p, float s1, float s2, float k){
   vec4 a = texD(t, p * s1);
   const mat2 R = mat2(0.7986, -0.6018, 0.6018, 0.7986);
@@ -54,6 +76,7 @@ vec4 triplanar(sampler2D t, vec3 p, vec3 n, float s){
   vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z);
   return texD(t, p.zy * s) * w.x + texD(t, p.xz * s) * w.y + texD(t, p.xy * s) * w.z;
 }
+#endif
 mat3 cotFrame(vec3 N, vec3 p, vec2 uv){
   vec3 dp1 = dFdx(p), dp2 = dFdy(p); vec2 du1 = dFdx(uv), du2 = dFdy(uv);
   vec3 dp2perp = cross(dp2, N), dp1perp = cross(N, dp1);
@@ -66,15 +89,26 @@ vec3 unpackN(vec4 c, float strength){ vec3 n = c.xyz * 2.0 - 1.0; n.xy *= streng
 `;
 
 export const NOISE_GLSL = /* glsl */ `
+#ifndef DI_Q
+#define DI_Q 2
+#endif
 float dhash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); vec2 u = f*f*(3.0-2.0*f);
   return mix(mix(dhash12(i), dhash12(i+vec2(1,0)), u.x), mix(dhash12(i+vec2(0,1)), dhash12(i+vec2(1,1)), u.x), u.y); }
+#if DI_Q == 0
+float fbm3(vec2 p){ return vnoise(p); }
+float fbm5(vec2 p){ return vnoise(p) * 0.67 + vnoise(p * 2.03) * 0.33; }
+#elif DI_Q == 1
+float fbm3(vec2 p){ return (vnoise(p) * 0.5 + vnoise(p * 2.03) * 0.25) / 0.75; }
+float fbm5(vec2 p){ return fbm3(p); }
+#else
 float fbm3(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<3;i++){ s+=a*vnoise(p); p*=2.03; a*=0.5;} return s/0.875; }
 float fbm5(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<5;i++){ s+=a*vnoise(p); p*=2.03; a*=0.5;} return s/0.97; }
+#endif
 `;
 
 export const FOG_PARS = /* glsl */ `
-uniform vec3 uFogColor; uniform float uFogDensity; uniform vec3 uSunDirV; uniform vec3 uUpV; uniform vec3 uSunColor; uniform float uNight;
+uniform vec3 uFogColor; uniform float uFogDensity; uniform vec3 uSunDirV; uniform vec3 uUpV; uniform vec3 uSunColor; uniform float uNight; uniform vec3 uCamPos; uniform float uMist;
 vec3 atmosphereK(vec3 col, vec3 viewPos, float k);
 vec3 atmosphere(vec3 col, vec3 viewPos){ return atmosphereK(col, viewPos, 1.0); }
 vec3 atmosphereK(vec3 col, vec3 viewPos, float k){
@@ -83,6 +117,9 @@ vec3 atmosphereK(vec3 col, vec3 viewPos, float k){
   float h = dot(viewPos, uUpV); // relative height of fragment vs camera
   float dens = uFogDensity * exp(-clamp(h, -60.0, 400.0) * 0.0035);
   float f = 1.0 - exp(-pow(d * dens, 1.35));
+  // v5: mist band around the mountain flanks (absolute height 30-150 m), distant only, every preset
+  float wy = uCamPos.y + h;
+  f += (1.0 - f) * uMist * exp(-pow((wy - 75.0) / 48.0, 2.0)) * smoothstep(180.0, 900.0, d);
   float sun = pow(max(dot(vd, uSunDirV), 0.0), 7.0);
   vec3 fc = uFogColor + uSunColor * sun * 0.45 * (1.0 - uNight);
   return mix(col, fc, clamp(f, 0.0, 1.0));
@@ -105,6 +142,8 @@ export function patchMaterial(mat, extra = {}, key = 'std') {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U, extra.uniforms || {});
     let vs = shader.vertexShader, fs = shader.fragmentShader;
+    const dq = `#define DI_Q ${QUALITY.tier}\n`;
+    vs = dq + vs; fs = dq + fs;
     const wv = extra.worldVarying;
     vs = vs.replace('#include <common>', `#include <common>\n${wv ? 'varying vec3 vWPos; varying vec3 vWNormal;' : ''}\nuniform float uTime;\n${extra.vertexPars || ''}`);
     if (extra.vertexReplace) for (const [a, b] of extra.vertexReplace) vs = vs.replace(a, b);
@@ -139,7 +178,7 @@ export function patchMaterial(mat, extra = {}, key = 'std') {
   // programs are shared by every material whose injected code is identical
   // (the v2 key was the material's name, so equal shaders compiled again)
   const sig = codeSig(extra);
-  mat.customProgramCacheKey = () => 'di-' + sig;
+  mat.customProgramCacheKey = () => 'di-' + sig + '-q' + QUALITY.tier;
   return mat;
 }
 

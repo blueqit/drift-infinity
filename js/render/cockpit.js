@@ -508,8 +508,9 @@ export class Cockpit {
       add(new THREE.CylinderGeometry(0.008, 0.01, 0.3, 8), M.metal, 0, 0.16, 0, 0, 0, 0, this.shifter);
       add(cylZ(0.022, 0.022, 0.06, 12), M.accent, 0, 0.31, 0, 0.2, 0, 0, this.shifter);
       this.hbLever.position.set(0.16, top + 0.02, -0.18);
-      add(new THREE.CylinderGeometry(0.01, 0.012, 0.36, 8), M.metal, 0, 0.18, 0, 0, 0, 0, this.hbLever);
-      add(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 10), M.accent, 0, 0.33, 0, 0, 0, 0, this.hbLever);
+      // v5: shorter hydraulic lever with a slim grip (the v4 knob reached dash height)
+      add(new THREE.CylinderGeometry(0.008, 0.01, 0.24, 8), M.metal, 0, 0.12, 0, 0, 0, 0, this.hbLever);
+      add(new THREE.CylinderGeometry(0.012, 0.012, 0.065, 10), M.accent, 0, 0.225, 0, 0, 0, 0, this.hbLever);
       this.hbAxis = 'x'; this.hbAmt = -0.5;
     } else if (sh === 'hpattern') {
       this.shifter.position.set(0.05, top, 0.0);
@@ -760,7 +761,7 @@ export class Cockpit {
     this.mirrorCam = new THREE.PerspectiveCamera(22, 3.2, 0.3, 1500);
     add(rbox(0.22, 0.07, 0.03, 0.02), M.gloss, x, y, z + 0.016, 0.12, 0.08, 0);
     add(new THREE.CylinderGeometry(0.006, 0.006, 0.07), M.gloss, x, y + 0.055, z + 0.03);
-    this.mirrorMat = new THREE.MeshBasicMaterial({ color: 0x1a222c });
+    this.mirrorMat = new THREE.MeshBasicMaterial({ color: 0x34404e });
     this.mirrorPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.056), this.mirrorMat);
     this.mirrorPlane.position.set(x, y, z);
     this.mirrorPlane.rotation.set(0.12, Math.PI + 0.08, 0);
@@ -803,7 +804,7 @@ export class Cockpit {
     }
     if (!enabled && this.mirrorRT) {
       this.mirrorRT.dispose(); this.mirrorRT = null;
-      this.mirrorMat.map = null; this.mirrorMat.color.set(0x1a222c); this.mirrorMat.needsUpdate = true;
+      this.mirrorMat.map = null; this.mirrorMat.color.set(0x34404e); this.mirrorMat.needsUpdate = true;
       const uv = this.mirrorPlane.geometry.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
       uv.needsUpdate = true;
