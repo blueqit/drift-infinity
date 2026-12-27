@@ -31,11 +31,11 @@ const m = await p.evaluate(() => ({
   sw: 'serviceWorker' in navigator,
 }));
 ok('v2 modes free+drift only', m.modes === 'free,drift', m.modes);
-ok('credit line', m.made === 'Made by @blueqit' || m.made === 'ساخته شده توسط @blueqit', m.made);
+ok('credit line', m.made === 'Made by @blueqit & Hark' || m.made === 'ساخته شده توسط @blueqit و Hark', m.made);
 ok('blue theme accent', /^#(2f7bff|3|4|5)/i.test(m.acc) || m.acc.length > 0, m.acc);
 await p.screenshot({ path: out + '/menu.png', timeout: 110000 });
 const fa = await p.evaluate(() => { const g = window.__game; g.settings.lang = 'fa'; g.ui.applyLang(); const r = { dir: document.documentElement.dir, made: document.querySelector('#about .made-about').textContent.replace(/[\u2066-\u2069]/g, '').trim() }; g.settings.lang = 'en'; g.ui.applyLang(); return r; });
-ok('Persian UI (rtl + credit)', fa.dir === 'rtl' && fa.made === 'ساخته شده توسط @blueqit', JSON.stringify(fa));
+ok('Persian UI (rtl + credit)', fa.dir === 'rtl' && fa.made === 'ساخته شده توسط @blueqit و Hark', JSON.stringify(fa));
 const free = await p.evaluate(() => { const g = window.__game; g.startMode('free'); g.autopilot = true; const s = g.fastForward(6); return s; });
 ok('free drive runs', free.state === 'playing' && free.mode === 'free' && free.finite && free.speed > 5, `v=${(free.speed * 3.6).toFixed(0)}km/h tiles=${free.tiles} chunks=${free.chunks}`);
 const pr = await p.evaluate(() => { const g = window.__game; g.pause(); const a = g.state; const shown = document.getElementById('pause').classList.contains('show'); g.resume(); return { a, shown, b: g.state }; });

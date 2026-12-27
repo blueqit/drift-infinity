@@ -138,7 +138,7 @@ await p.addStyleTag({ content: '*,*::before,*::after{animation-duration:0s!impor
 const env = await p.evaluate(() => ({ dir: document.documentElement.dir, lang: document.documentElement.lang, touchUI: document.getElementById('hud').classList.contains('touch-ui'), sat: getComputedStyle(document.documentElement).getPropertyValue('--sal') }));
 ok(`${dev}/${lang} boots: dir=${env.dir} touchUI=${env.touchUI} safeAreaEmulated=${safeEmulated}`, env.dir === (lang === 'fa' ? 'rtl' : 'ltr') && env.touchUI === touch);
 const made = await p.evaluate(() => document.querySelector('#about .made-about').textContent.replace(/[\u2066-\u2069]/g, '').trim());
-ok(`credit text "${made}"`, made === (lang === 'fa' ? 'ساخته شده توسط @blueqit' : 'Made by @blueqit'));
+ok(`credit text "${made}"`, made === (lang === 'fa' ? 'ساخته شده توسط @blueqit و Hark' : 'Made by @blueqit & Hark'));
 
 if (dev === 'portrait') {
   // phones in portrait get the rotate prompt (game is landscape-only)

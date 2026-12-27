@@ -4,7 +4,7 @@ export const STR = {
     title: 'DRIFT', titleSub: 'INFINITY', tagline: 'One endless world. Every kilometre new.',
     play: 'Play', drift: 'Drift', driftDesc: 'Chain slides, build combos, chase the high score.',
     free: 'Free Drive', freeDesc: 'Cruise one endless open world — forests, mountains, desert, lakes.',
-    madeBy: 'Made by @blueqit',
+    madeBy: 'Made by @blueqit & Hark',
     garage: 'Garage', settings: 'Settings', about: 'About', back: 'Back', resume: 'Resume', restart: 'Restart',
     mainMenu: 'Main menu', paused: 'Paused', best: 'Best', bestDrift: 'Best drift score', totalKm: 'Total distance',
     graphics: 'Graphics', audio: 'Audio', controls: 'Controls', gameplay: 'Gameplay', world: 'World', language: 'Language',
@@ -58,7 +58,7 @@ export const STR = {
     title: 'دریفت', titleSub: 'بی‌نهایت', tagline: 'یک جهان بی‌پایان. هر کیلومتر تازه.',
     play: 'بازی', drift: 'دریفت', driftDesc: 'سُرخوردن‌ها را زنجیر کن، کمبو بساز و رکورد بزن.',
     free: 'آزاد', freeDesc: 'در یک جهان باز بی‌پایان برانید — جنگل، کوهستان، کویر و دریاچه.',
-    madeBy: 'ساخته شده توسط \u2066@blueqit\u2069', // LRI…PDI keeps the @ in front of the handle in RTL
+    madeBy: 'ساخته شده توسط \u2066@blueqit\u2069 و Hark', // LRI…PDI keeps the @ in front of the handle in RTL
     garage: 'گاراژ', settings: 'تنظیمات', about: 'درباره', back: 'بازگشت', resume: 'ادامه', restart: 'شروع دوباره',
     mainMenu: 'منوی اصلی', paused: 'توقف', best: 'بهترین', bestDrift: 'بهترین امتیاز دریفت', totalKm: 'مسافت کل',
     graphics: 'گرافیک', audio: 'صدا', controls: 'کنترل‌ها', gameplay: 'گیم‌پلی', world: 'جهان', language: 'زبان',
