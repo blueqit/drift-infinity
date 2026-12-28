@@ -150,7 +150,7 @@ export class RoadManager {
         #if DI_Q > 0
         // v5: aggregate grain - light and dark stones in the binder (fades out before it aliases)
         float agg = dhash12(floor(p * 38.0));
-        float aggK = (1.0 - smoothstep(0.003, 0.012, fw)) * (1.0 - 0.6 * wear) * (1.0 - 0.85 * uWet); // v5.1: subtle, gone when wet (no shimmer)
+        float aggK = (1.0 - smoothstep(0.003, 0.012, fw)) * (1.0 - 0.6 * wear) * (1.0 - 0.85 * uWet) * (1.0 - 0.8 * uNight); // v5.1: subtle, gone when wet (no shimmer)
         asph *= 1.0 + (step(0.95, agg) * 0.06 - step(agg, 0.05) * 0.045) * aggK;
         #endif
         // v5.1: water fills the grain -> wet asphalt reads darker and evener (the photo
@@ -182,6 +182,7 @@ export class RoadManager {
         vec4 gv = gvE;
         #endif
         vec3 grav = gv.rgb * 1.05 * (0.85 + 0.3 * n);
+        grav *= mix(vec3(1.0), vec3(1.1, 0.96, 0.78), dirtK); // v5.1: desert verge gravel read cold blue-grey against the sand -> warm it
         float kerbSide = u < 0.0 ? vKerb.x : vKerb.y;
         float kerbBand = step(${H}, au) * (1.0 - step(${H} + 0.95, au)) * step(0.5, kerbSide) * (1.0 - dirtK);
         vec3 kerbC = mix(vec3(0.75, 0.06, 0.04), vec3(0.85, 0.85, 0.82), step(0.5, fract(s / 2.4)));
@@ -253,7 +254,7 @@ export class RoadManager {
           vec3 nd = unpackN(texture2D(tDirtN, p * 0.22), 1.2);
           vec3 ng = unpackN(texture2D(tGravelN, p * 0.55), 1.2);
           vec3 tn = normalize(mix(mix(na, nd, rDirt), ng, rShoulder * (1.0 - rDirt * 0.5)));
-          tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), clamp(rPud + rWet * 0.75 + rDamp * 0.4 + rSnow * 0.7 + (1.0 - aaMid) * 0.7, 0.0, 1.0))); // v5.1: water fills the texture -> no sparkles
+          tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), clamp(rPud + rWet * 0.75 + rDamp * 0.4 + rSnow * 0.7 + (1.0 - aaMid) * 0.7 + uNight * 0.8 * (1.0 - rDirt * 0.5), 0.0, 1.0))); // v5.1: water fills the texture -> no sparkles; at night the grazing headlight turned the grain normals into black/white speckle
           normal = nmap(normal, vViewPosition, p, tn);
         }
       `,

@@ -574,6 +574,17 @@ export class Cockpit {
       // window switches on the driver's arm rest
       if (s > 0) for (let k = 0; k < 2; k++) add(rbox(0.018, 0.008, 0.03, 0.004), M.gloss, s * (dx - 0.05), S.y + 0.27, S.z + 0.2 + k * 0.04);
     }
+    // v5.1 footwell tub (cockpit-only): floor pan, firewall under the dash and lower
+    // door sills. The door cards stop above the floor and nothing closed the footwell,
+    // so the road showed under the dash and below the doors (muscle/SUV cockpit shots)
+    if (!truck) {
+      const fy = S.y - 0.135, zf = D.z + 0.12, zb = S.z - 0.45, len = zf - zb;
+      add(new THREE.BoxGeometry(2 * dx, 0.02, len), M.alc, 0, fy, (zf + zb) / 2);
+      const fh = Math.max(0.05, D.low + 0.02 - fy);
+      add(new THREE.BoxGeometry(2 * dx, fh, 0.02), M.dash, 0, fy + fh / 2, zf);
+      const top = S.y + 0.05, sh = top - fy;
+      for (const s of [1, -1]) add(new THREE.BoxGeometry(0.03, sh, len), M.dash, s * (dx - 0.004), fy + sh / 2, (zf + zb) / 2);
+    }
     // v5.1 supercar: inner window sill from the dash end back past the seat. The low
     // dash ends short of the wide body, and from the driver's eye the painted outer
     // shoulder showed as a blue edge at the dash corners; the sill (cockpit-only
