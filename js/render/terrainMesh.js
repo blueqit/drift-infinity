@@ -46,35 +46,47 @@ export class TerrainManager {
         // ---- layers ----
         vec4 gr = texAR(tGrass, wp, 0.3, 0.071, 0.013);
         gr.rgb *= vColor.rgb / vec3(0.19, 0.29, 0.075);
-        gr.rgb = mix(gr.rgb, gr.rgb * vec3(1.25, 1.1, 0.72), smoothstep(0.6, 0.85, fbm3(wp * 0.012 + 7.0)) * 0.3); // dry patches
         #if DI_Q >= 2
-        vec4 ff = texAR(tForest, wp, 0.32, 0.09, 0.02);
+        gr.rgb = mix(gr.rgb, gr.rgb * vec3(1.25, 1.1, 0.72), smoothstep(0.6, 0.85, fbm3(wp * 0.012 + 7.0)) * 0.3); // dry patches
+        #else
+        gr.rgb = mix(gr.rgb, gr.rgb * vec3(1.25, 1.1, 0.72), smoothstep(0.6, 0.85, vnoise(wp * 0.012 + 7.0)) * 0.3); // v5.1 phones: one noise octave
+        #endif
+        #if DI_Q >= 2
+        vec4 ff = gr;
+        if (vMisc2.x > 0.002) ff = texAR(tForest, wp, 0.32, 0.09, 0.02);
         #else
         vec4 ff = vec4(gr.rgb * vec3(0.78, 0.86, 0.72) * (0.85 + 0.3 * n2), gr.a);
         #endif
         float forestK = vMisc2.x * smoothstep(0.35, 0.7, n1 + 0.1) * 0.75;
         ff.rgb *= vec3(0.75, 0.82, 0.7);
-        vec4 sa = texAR(tSand, wp, 0.18, 0.05, 0.01);
-        sa.rgb *= (vColor.rgb / vec3(0.72, 0.6, 0.42) * 0.55 + 0.45) * vec3(0.9, 0.76, 0.6); // warm, lower albedo: bright sand otherwise clips to white
         float desertK = smoothstep(0.35, 0.7, vMisc.y);
-        vec4 base = mix(gr, ff, forestK);
-        base = mix(base, sa, desertK);
-        vec4 rk = triplanar(tRock, vWPos, wn, 0.11);
-        rk.rgb *= vRock / vec3(0.43, 0.42, 0.4);
-        float rockW = smoothstep(0.28, 0.44, slope + (n1 - 0.5) * 0.18 + (1.0 - desertK) * 0.02);
-        vec4 col = mix(base, rk, rockW);
-        // beaches + lake shore
         float yl = vWPos.y - uWaterLevel;
         float beach = (1.0 - smoothstep(0.5, 2.6, yl + n2 * 0.8)) * clamp(vMisc2.y * 1.6 + desertK, 0.0, 1.0);
+        // v5.1: sample each layer only where it shows (sand: desert/beach, rock: slopes
+        // + road gravel, forest floor, snow); the terrain shader was ~60 % of a Low
+        // phone frame. Weights are ~0 where a branch is skipped, so no seams
+        vec4 sa = vec4(0.72, 0.6, 0.42, 0.5);
+        if (desertK + beach > 0.002) sa = texAR(tSand, wp, 0.18, 0.05, 0.01);
+        sa.rgb *= (vColor.rgb / vec3(0.72, 0.6, 0.42) * 0.55 + 0.45) * vec3(0.9, 0.76, 0.6); // warm, lower albedo: bright sand otherwise clips to white
+        vec4 base = mix(gr, ff, forestK);
+        base = mix(base, sa, desertK);
+        float rockW = smoothstep(0.28, 0.44, slope + (n1 - 0.5) * 0.18 + (1.0 - desertK) * 0.02);
+        vec4 rk = vec4(0.43, 0.42, 0.4, 0.5);
+        if (rockW + vMisc.z > 0.002) rk = triplanar(tRock, vWPos, wn, 0.11);
+        rk.rgb *= vRock / vec3(0.43, 0.42, 0.4);
+        vec4 col = mix(base, rk, rockW);
+        // beaches + lake shore
         #if DI_Q >= 2
-        vec4 sand2 = texAR(tSand, wp, 0.25, 0.06, 0.02);
+        vec4 sand2 = sa;
+        if (beach > 0.002) sand2 = texAR(tSand, wp, 0.25, 0.06, 0.02);
         #else
         vec4 sand2 = sa;
         #endif
         col = mix(col, sand2, beach * (1.0 - rockW * 0.6));
         // gravel close to the road
         #if DI_Q >= 2
-        vec4 gv = texAR(tGravel, wp, 0.55, 0.2, 0.05);
+        vec4 gv = rk;
+        if (vMisc.z > 0.002) gv = texAR(tGravel, wp, 0.55, 0.2, 0.05);
         #else
         vec4 gv = vec4(rk.rgb * (0.8 + 0.4 * n2), rk.a);
         #endif
@@ -95,11 +107,13 @@ export class TerrainManager {
         #endif
         // snow: mountain caps + accumulated weather snow on flat ground
         #if DI_Q >= 2
-        vec4 sn = texAR(tSnow, wp, 0.2, 0.06, 0.02);
+        vec4 sn = vec4(0.8, 0.84, 0.9, 0.5);
+        if (vMisc.x + uSnowCover > 0.001) sn = texAR(tSnow, wp, 0.2, 0.06, 0.02);
         #else
         vec4 sn = vec4(vec3(0.8, 0.84, 0.9) * (0.92 + 0.08 * n2), 0.5);
         #endif
-        float cap = vMisc.x * smoothstep(95.0, 140.0, vWPos.y + (n1 - 0.5) * 50.0) * (1.0 - smoothstep(0.3, 0.55, slope + (fbm3(wp * 0.02 + 3.0) - 0.5) * 0.35)); // rock shows through on steeper, streaky ground
+        float cap = 0.0;
+        if (vMisc.x > 0.001) cap = vMisc.x * smoothstep(95.0, 140.0, vWPos.y + (n1 - 0.5) * 50.0) * (1.0 - smoothstep(0.3, 0.55, slope + (fbm3(wp * 0.02 + 3.0) - 0.5) * 0.35)); // rock shows through on steeper, streaky ground
         float weatherSnow = uSnowCover * smoothstep(0.55, 0.25, slope + (n2 - 0.5) * 0.25) * (1.0 - under);
         float tSnow = clamp(max(cap, weatherSnow * (0.75 + 0.25 * n1)), 0.0, 1.0);
         sn.rgb *= 0.86 + 0.14 * n1; // large-scale shading so snowfields are not flat white
