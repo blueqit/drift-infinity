@@ -608,58 +608,6 @@ function buildTruck(ctx) {
   ctx.cab = { cabF, cabR, cabB, cabT, cabW };
 }
 
-// Nitro exhaust flame: 3 crossed quads per tip, shaped in the vertex shader
-// (length flickers with uK/uTime), blue-white core -> orange tip, additive,
-// HDR colour (values > 1 pass the bloom threshold = selective bloom).
-const FLAME_VS = `attribute vec3 aDir; attribute vec3 aSide; attribute vec2 aTS; attribute float aR;
-uniform float uK, uTime; varying vec2 vTS; varying float vSeed;
-void main(){
-  float seed = fract(sin(dot(position.xz, vec2(12.9898, 78.233))) * 43758.5453);
-  float fl = 0.78 + 0.22 * sin(uTime * 61.0 + seed * 40.0) * sin(uTime * 23.0 + seed * 9.0);
-  float len = (0.25 + 0.75 * uK) * fl * (aR * 17.0 + 0.25);
-  float w = aR * (2.6 - 1.7 * aTS.x) * (0.75 + 0.25 * uK);
-  vec3 p = position + aDir * aTS.x * len + aSide * aTS.y * w;
-  vTS = aTS; vSeed = seed;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-}`;
-const FLAME_FS = `uniform float uK, uGlow, uTime; varying vec2 vTS; varying float vSeed;
-void main(){
-  float t = vTS.x, s = abs(vTS.y);
-  float a = pow(1.0 - t, 1.4) * (1.0 - s * s) * smoothstep(0.0, 0.08, t);
-  a *= 0.75 + 0.25 * sin(t * 18.0 - uTime * 70.0 + vSeed * 6.0);
-  vec3 core = vec3(0.45, 0.65, 1.0), mid = vec3(0.12, 0.3, 1.0), tip = vec3(1.0, 0.35, 0.06);
-  vec3 c = mix(mix(core, mid, smoothstep(0.0, 0.3, t)), tip, smoothstep(0.3, 0.85, t));
-  c = mix(c, vec3(0.85, 0.92, 1.0), (1.0 - smoothstep(0.0, 0.18, t)) * (1.0 - s) * 0.5);
-  gl_FragColor = vec4(c * a * uK * uGlow, 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
-function makeNitroFlame(tips) {
-  const pos = [], dir = [], side = [], ts = [], rr = [], idx = [];
-  for (const [x, y, z, dx, dy, dz, r] of tips) {
-    const d = new THREE.Vector3(dx, dy, dz).normalize();
-    const ref = Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-    const a = new THREE.Vector3().crossVectors(d, ref).normalize(), b = new THREE.Vector3().crossVectors(d, a);
-    for (let q = 0; q < 3; q++) {
-      const ang = q * Math.PI / 3, sd = a.clone().multiplyScalar(Math.cos(ang)).addScaledVector(b, Math.sin(ang));
-      const base = pos.length / 3;
-      for (const [tt, ss] of [[0, -1], [0, 1], [1, -1], [1, 1]]) { pos.push(x, y, z); dir.push(d.x, d.y, d.z); side.push(sd.x, sd.y, sd.z); ts.push(tt, ss); rr.push(r); }
-      idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aDir', new THREE.Float32BufferAttribute(dir, 3));
-  g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 3));
-  g.setAttribute('aTS', new THREE.Float32BufferAttribute(ts, 2));
-  g.setAttribute('aR', new THREE.Float32BufferAttribute(rr, 1));
-  g.setIndex(idx);
-  const m = new THREE.ShaderMaterial({ vertexShader: FLAME_VS, fragmentShader: FLAME_FS, uniforms: { uK: { value: 0 }, uGlow: { value: 1 }, uTime: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(g, m);
-  mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 7; mesh.userData.keep = true; mesh.userData.dynamic = true;
-  return mesh;
-}
-
 const BUILDERS = { supercar: buildSupercar, truck: buildTruck, rally: buildRally, muscle: buildMuscle, suv: buildSuv };
 
 // number roundel for the rally car
@@ -795,9 +743,6 @@ export class VehicleModel {
         this.body.add(bm); this.beamMeshes.push(bm);
       }
     }
-    // ---- nitro flames at the exhaust tips (player car only; one additive draw)
-    this.flame = null;
-    if (!this.lod && ctx.exhausts.length) { this.flame = makeNitroFlame(ctx.exhausts); this.body.add(this.flame); }
     // ---- interior shell (inside faces of the body), only drawn in the cockpit view
     if (this.shell && !this.lod) {
       // v5: the cockpit view swaps in a copy of the lower body whose fender
@@ -876,13 +821,6 @@ export class VehicleModel {
     for (const b of this.beamMeshes) { b.visible = bi > 0.02; b.scale.set(1, 1, lights === 2 ? 1.6 : 1); b.material.uniforms.uI.value = bi; }
   }
 
-  // nitro flame: k 0..1 (burn), glow = HDR multiplier (bloom on Medium+), t seconds
-  setNitro(k, glow, t) {
-    const f = this.flame; if (!f) return;
-    f.visible = k > 0.02 && !this.inside;
-    if (!f.visible) return;
-    const u = f.material.uniforms; u.uK.value = k; u.uGlow.value = glow; u.uTime.value = t;
-  }
   setInteriorMode(inside) {
     this.inside = inside;
     if (this.shell && !this.lod) {
@@ -899,7 +837,6 @@ export class VehicleModel {
 
   dispose() {
     this.root.traverse((o) => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
-    if (this.flame) this.flame.material.dispose();
     if (this.lowerCk) { this.lowerCk.dispose(); this.lowerGeo.dispose(); }
     for (const m of Object.values(this.mats)) if (m && m.dispose) m.dispose();
   }

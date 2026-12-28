@@ -536,7 +536,10 @@ export class Sky {
     if (camera.position.y < level + 0.2) return;
     const T = this._rT || (this._rT = { s: new THREE.Vector2(), n: new THREE.Vector3(0, 1, 0), pp: new THREE.Vector3(), cp: new THREE.Vector3(), v: new THREE.Vector3(), rot: new THREE.Matrix4(), look: new THREE.Vector3(), tg: new THREE.Vector3(), vis: [] });
     const size = renderer.getDrawingBufferSize(T.s);
-    const w = Math.max(64, Math.floor(size.x * R.scale)), h = Math.max(64, Math.floor(size.y * R.scale));
+    // v5.1: sized from CSS pixels (<= 1.25 px each), not the drawing buffer: at 2-3x DPR a full-scale
+    // water reflection would cost more than the frame it is in, and it is a soft image anyway
+    const kd = R.scale * Math.min(1, 1.25 / Math.max(1e-3, renderer.getPixelRatio()));
+    const w = Math.max(64, Math.floor(size.x * kd)), h = Math.max(64, Math.floor(size.y * kd));
     if (!R.rt || R.rt.width !== w || R.rt.height !== h) {
       if (R.rt) R.rt.dispose();
       R.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });

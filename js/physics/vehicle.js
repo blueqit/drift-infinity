@@ -98,8 +98,6 @@ export class Vehicle {
     this.shiftTimer = 0;
     this.shiftTarget = 1;
     this.boost = 0;
-    // nitro (v5): bar 0..1, ~4 s of burn, recharges in ~14 s; empties into a lockout until 25 %
-    this.nitro = 1; this.nitroOn = false; this.nitroK = 0; this.nitroLock = false;
     this.limiterCut = 0;
     this.tcs = 1;
     this.reverseHold = 0;
@@ -323,19 +321,6 @@ export class Vehicle {
     // idle controller
     if (rpm < p.idleRpm) Te += (p.idleRpm - rpm) * 0.6;
     if (rpm < 400) Te = Math.max(Te, 40);
-    // nitro: extra torque while held with the throttle open in a forward gear
-    const nWant = !!input.nitro && throttle > 0.3 && this.gear > 0 && !this.nitroLock && this.nitro > 0;
-    this.nitroOn = nWant;
-    if (nWant) { this.nitro = Math.max(0, this.nitro - dt / 4); if (this.nitro <= 0) this.nitroLock = true; }
-    else { this.nitro = Math.min(1, this.nitro + dt / 14); if (this.nitroLock && this.nitro >= 0.25) this.nitroLock = false; }
-    this.nitroK += ((nWant ? 1 : 0) - this.nitroK) * Math.min(1, dt * (nWant ? 9 : 5));
-    // fades in with road speed so a standing launch is not just a TCS-strangled wheelspin
-    // and backs off while the driven tyres are already spinning (traction-limited: it would only add wheelspin)
-    if (Te > 0 && this.nitroK > 0.001) {
-      let ds = 0; for (let i = 0; i < 4; i++) if (this.driven[i]) ds += this.wheels[i].slip || 0;
-      ds /= this.nDriven;
-      Te *= 1 + 0.55 * this.nitroK * smoothstep(3, 16, Math.abs(fwdSpeed)) * (1 - smoothstep(0.3, 0.9, ds));
-    }
     this.throttleOut = thr;
 
     // clutch engagement

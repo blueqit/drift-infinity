@@ -197,8 +197,8 @@ export class UI {
       });
       ps.dataset.preset = '1';
       add(this.field(t('preset'), ps));
-      add(this.field(t('autoQuality'), this.toggle(() => s.autoQuality, (v) => { s.autoQuality = v; save(); })));
-      let sl = this.slider(0.5, 1.25, 0.05, () => s.gfx.resScale, gfx('resScale')); add(this.field(t('resScale'), sl.r, sl.v));
+      add(this.field(t('autoQuality'), this.toggle(() => s.autoQuality, (v) => { s.autoQuality = v; save(); g.adaptiveReset && g.adaptiveReset(); })));
+      let sl = this.slider(0.5, 1, 0.01, () => s.gfx.resScale, gfx('resScale'), (v) => num(Math.round(v * 100)) + (getLang() === 'fa' ? '٪' : '%')); add(this.field(t('resScale'), sl.r, sl.v));
       sl = this.slider(400, 1800, 50, () => s.gfx.drawDist, gfx('drawDist')); add(this.field(t('drawDist'), sl.r, sl.v));
       sl = this.slider(0.3, 1.5, 0.05, () => s.gfx.treeDensity, gfx('treeDensity')); add(this.field(t('treeDensity'), sl.r, sl.v));
       sl = this.slider(0, 500, 10, () => s.gfx.treeHQ ?? 300, gfx('treeHQ')); add(this.field(t('treeHQ'), sl.r, sl.v));
@@ -217,7 +217,6 @@ export class UI {
       add(this.field(t('carReflect'), this.toggle(() => !!s.gfx.carReflect, gfx('carReflect'))));
       add(this.field(t('godRays'), this.toggle(() => !!s.gfx.godRays, gfx('godRays'))));
       add(this.field(t('motionBlur'), this.toggle(() => !!s.gfx.motionBlur, gfx('motionBlur'))));
-      add(this.field(t('nitroBloom'), this.toggle(() => !!s.gfx.nitroBloom, gfx('nitroBloom'))));
       add(this.field(t('physicsHz'), this.select([['120', '120'], ['180', '180'], ['240', '240']], () => s.gfx.physicsHz, (v) => gfx('physicsHz')(+v))));
       add(this.field(t('showFps'), this.toggle(() => s.showFps, (v) => { s.showFps = v; save(); })));
     } else if (this.setTab === 'world') {
@@ -251,7 +250,7 @@ export class UI {
       sl = this.slider(0.4, 2, 0.05, () => c.steerSpeed, (v) => { c.steerSpeed = v; save(); }); add(this.field(t('steerSpeed'), sl.r, sl.v));
       add(this.field(t('vibration'), this.toggle(() => c.vibration, (v) => { c.vibration = v; save(); })));
       const h = document.createElement('h3'); h.textContent = t('keyBindings'); h.style.gridColumn = '1/-1'; add(h);
-      const names = { throttle: 'gas', brake: 'brk', left: '◀', right: '▶', handbrake: 'hbShort', shiftUp: '▲', shiftDown: '▼', clutch: 'Clutch', camera: 'camera', reset: 'reset', nitro: 'nitro', lookBack: 'Look back', lights: 'lights', indLeft: 'indLeft', indRight: 'indRight', hazard: 'hazard', wipers: 'wipers', horn: 'horn', photo: 'photo', map: 'map', pause: 'paused' };
+      const names = { throttle: 'gas', brake: 'brk', left: '◀', right: '▶', handbrake: 'hbShort', shiftUp: '▲', shiftDown: '▼', clutch: 'Clutch', camera: 'camera', reset: 'reset', lookBack: 'Look back', lights: 'lights', indLeft: 'indLeft', indRight: 'indRight', hazard: 'hazard', wipers: 'wipers', horn: 'horn', photo: 'photo', map: 'map', pause: 'paused' };
       for (const action of Object.keys(DEFAULT_KEYS)) {
         const b = document.createElement('button'); b.className = 'keybtn';
         const label = () => (s.keys[action] || []).map((k) => k.replace(/^Key/, '').replace(/^Arrow/, '↕').replace('Left', 'L').replace('Right', 'R')).join(' / ');
@@ -364,14 +363,6 @@ export class UI {
     const gear = car.gear === 0 ? 'N' : car.gear < 0 ? 'R' : num(car.gear);
     const gl = $('gearLbl'); gl.textContent = gear; gl.classList.toggle('red', car.rpm > 7600);
     $('rpmFill').style.width = `${(clamp(car.rpm / 8500, 0, 1) * 100).toFixed(1)}%`;
-    if (state.nitro) {
-      const n = state.nitro, q = Math.round(n.amt * 50) / 50, key = q + (n.on ? 'o' : '') + (n.ready ? 'r' : '');
-      if (key !== this._nitroKey) {
-        this._nitroKey = key;
-        const f = $('nitroFill'); f.style.transform = `scaleX(${q})`; f.classList.toggle('on', n.on);
-        const b = $('tNitro'); if (b) { b.style.setProperty('--n', q); b.classList.toggle('empty', !n.ready); }
-      }
-    }
     const aids = [];
     if (car.tcs < 0.95) aids.push('TCS');
     if (car.escActive) aids.push('ESC');
@@ -486,8 +477,6 @@ export class UI {
     const edge = (id, name) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); g.audio.unlock(); g.input.touchEdges.add(name); T.active = true; });
     edge('tUp', 'shiftUp'); edge('tDown', 'shiftDown');
     edge('tLights', 'lights'); edge('tIndL', 'indLeft'); edge('tIndR', 'indRight'); edge('tHazard', 'hazard'); edge('tWipers', 'wipers');
-    const nb = $('tNitro');
-    if (nb) hold(nb, () => { T.nitro = 1; nb.classList.add('on'); }, () => { T.nitro = 0; nb.classList.remove('on'); }, false);
     const horn = $('tHorn');
     hold(horn, () => { T.horn = 1; }, () => { T.horn = 0; }, false);
     // steering buttons: LEFT button always steers left (-1), RIGHT always right (+1)

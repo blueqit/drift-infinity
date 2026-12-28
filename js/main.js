@@ -29,6 +29,7 @@ import { AudioSys } from './audio.js';
 import { UI } from './ui.js';
 import { t, fmtInt, num, getLang } from './i18n.js';
 import { DriftScore } from './game/scoring.js';
+const AQ_FEATURE_STEPS = 4; // adaptive quality: effect steps before any resolution step
 import { loadSettings, saveSettings, loadTune, saveTune, loadBest, saveBest, PRESETS, PRESET_ORDER, GRASS_LEVELS, isMobile, device } from './settings.js';
 import { clamp, lerp, smoothstep } from './util.js';
 
@@ -66,7 +67,7 @@ class Game {
     const s = this.settings;
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: device.cls === 'desktop' && !s.gfx.post, powerPreference: 'high-performance', stencil: false });
+      renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: device.cls === 'desktop' && !s.gfx.post, powerPreference: 'high-performance', stencil: false }); // phones: the 1.5x+ v5.1 pixel ratio does the anti-aliasing
     } catch (e) {
       document.querySelector('#loading .hint').textContent = 'WebGL2 is required. ' + e.message;
       throw e;
@@ -122,6 +123,11 @@ class Game {
     const unlock = () => { this.audio.unlock(); };
     addEventListener('pointerdown', unlock, { passive: true });
     addEventListener('keydown', unlock);
+    // v5.1: any input / UI action wakes a sleeping still scene (menu, pause, garage)
+    const wk = () => this.wake();
+    for (const ev of ['pointerdown', 'pointerup', 'keydown', 'wheel', 'input', 'change', 'click', 'resize', 'orientationchange']) addEventListener(ev, wk, { passive: true, capture: true });
+    addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') this.wake(); }, { passive: true, capture: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
     this.setProgress(0.36, t('loading'));
     await this.buildWorld(s.seed, true);
     this.applyGraphics();
@@ -253,6 +259,7 @@ class Game {
     this.rebuildCar();
   }
   rebuildCar() {
+    this.wake();
     const t0 = performance.now();
     this.makeCar(this.car3d.id, this.state === 'garage');
     this.updateCameraVisibility();
@@ -335,6 +342,7 @@ class Game {
     });
   }
   async applyGraphics() {
+    this.wake();
     const g = this.settings.gfx;
     const r = this.renderer;
     setShaderTier(g.shaderQ ?? 2);
@@ -378,12 +386,16 @@ class Game {
   // (sun, sky, light and fog follow continuously) instead of jumping there.
   applyTimeOfDay(instant = false) {
     const tod = this.settings.timeOfDay;
-    if (tod !== 'cycle') { this.hourTarget = TOD_PRESETS[tod]; if (instant) this.hour = this.hourTarget; } else this.hourTarget = null;
+    if (tod !== 'cycle') { this.hourTarget = TOD_PRESETS[tod]; if (instant || this.state !== 'playing') this.hour = this.hourTarget; } else this.hourTarget = null;
+    this.wake();
   }
   // a chosen weather builds up / clears gradually (instant only at load)
   applyWeather(instant = false) {
     if (this.weather) this.weather.setForced(this.settings.weather);
-    if (this.weather && this.settings.weather !== 'auto') this.weather.setState(this.settings.weather, instant);
+    // v5.1: outside a running game (menu, pause, garage) the change shows at once (nothing advances there)
+    if (this.weather && this.settings.weather !== 'auto') this.weather.setState(this.settings.weather, instant || (this.state !== 'playing' && this.state !== 'loading'));
+    if (this.weather && this.state !== 'playing' && this.state !== 'loading' && this.world) { const w = this.world.terrain._wW; if (w) this.weather.update(0, w); this.weather.events.length = 0; this.world.setWeather(this.weather.roadWet, this.weather.roadSnow); }
+    this.wake();
   }
   applyTune() {
     this.vehicle.setTune(this.tune);
@@ -395,14 +407,17 @@ class Game {
 
   resize() {
     const g = this.settings.gfx;
-    // v5: devicePixelRatio is capped per preset (phones/desktop 1.5, Ultra 2) before the render scale
+    // v5.1: devicePixelRatio is capped per preset (Ultra 3, High 2, Medium 1.75, Low 1.5, Battery 1.25)
+    // before the render scale; adaptive quality only scales it down as its last step
     const dpr = Math.min(window.devicePixelRatio || 1, g.dprCap || 1.5);
     const scale = (g.resScale || 1) * (this.dynScale || 1);
     this.renderer.setPixelRatio(dpr * scale);
+    this.renderScale = Math.min(1, scale * dpr / (window.devicePixelRatio || 1)); // < 1: upscaled to the screen (sharpened in post)
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
     this.checkPortrait();
+    this.wake();
   }
   // Phones are landscape-only: when the rotate prompt covers the screen, pause
   // so the car is not driving blind; the pause menu waits after rotating back.
@@ -421,14 +436,31 @@ class Game {
     this.ui.hide('pause'); this.ui.hide('results'); this.ui.hide('garage'); this.ui.hide('photo');
     this.ui.setHudVisible(false);
     this.ui.show('menu');
+    // v5.1: the menu is a still picture: the car is parked at the start, nothing
+    // drives, no physics / traffic / time / weather run, and the render loop
+    // sleeps once the frame is drawn (see stillCheck)
+    this.parkCar();
+    if (this.traffic) this.traffic.clearAll();
     this.rig.setMode('orbit');
-    this.rig.orbit.dist = 7.2 * this.carScale(); this.rig.orbit.pitch = 0.12; this.rig.orbit.auto = true;
+    this.rig.orbit.dist = 7.2 * this.carScale(); this.rig.orbit.pitch = 0.12; this.rig.orbit.auto = false; this.rig.orbit.noAuto = true;
+    { const fz = this.vehicle.axis(2); this.rig.orbit.yaw = Math.atan2(fz[0], fz[2]) + 0.62; this.rig.orbit.dist *= 1.08; } // front three-quarter, clear of the menu buttons
     this.car3d.setInteriorMode(false);
     this.cockpit.root.visible = false;
     this.input.enabled = true;
     this.audio.horn(false); this.audio.scrape(0, true);
     this.sys.ind = 0; this.sys.hazard = false;
     this.ui.refreshBest();
+    this.audio.update(this.vehicle, 0, false, false);
+    this.wake();
+  }
+  // a parked car at the start line: placed, then settled on its springs with
+  // physics only (no rendering), so the still menu frame shows it resting
+  parkCar() {
+    this.placeCar(SPAWN_F);
+    const v = this.vehicle;
+    for (let k = 0; k < 240; k++) v.step(1 / 120, { throttle: 0, brake: 1, handbrake: 1, steer: 0 }, { auto: true, abs: false, tcs: false, esc: false, autoClutch: true });
+    this.prev = { pos: v.pos.slice(), q: v.q.slice() };
+    this.alpha = 1; this.acc = 0;
   }
   startMode(mode) {
     if (mode !== 'drift') mode = 'free';
@@ -440,6 +472,9 @@ class Game {
     this.ui.updateTouchLayout();
     this.drift.reset();
     this.placeCar(SPAWN_F);
+    if (this.traffic) this.traffic.clearAll();
+    this.rig.orbit.noAuto = false;
+    this.acc = 0;
     this.rig.setMode(this.settings.camera);
     this.updateCameraVisibility();
     this.skids.clear(); this.tracks.clear(); this.smoke.clear(); this.sparks.clear();
@@ -450,15 +485,18 @@ class Game {
     this.audio.unlock();
     if (isMobile) this.goFullscreen();
     this.checkPortrait();
+    this.last = performance.now();
+    this.wake();
   }
   restart() { this.ui.hide('pause'); this.startMode(this.mode === 'demo' ? 'free' : this.mode); }
   pause() {
     if (this.state !== 'playing') return;
     this.state = 'paused';
     this.audio.horn(false); this.audio.scrape(0, true);
+    this.audio.update(this.vehicle, 0, false, false);
     this.ui.show('pause');
   }
-  resume() { this.ui.hide('pause'); this.state = 'playing'; this.last = performance.now(); }
+  resume() { this.ui.hide('pause'); this.state = 'playing'; this.wake(); this.last = performance.now(); }
   openGarage() {
     this.garageFrom = this.state;
     this.state = 'garage';
@@ -467,7 +505,8 @@ class Game {
     // v5: open on the front three-quarter view (yaw from the car's heading); slow auto-orbit starts after ~10 s idle
     const fz = this.vehicle.axis(2);
     this.rig.orbit.yaw = Math.atan2(fz[0], fz[2]) + 0.7;
-    this.rig.orbit.dist = 6.2 * this.carScale(); this.rig.orbit.pitch = 0.12; this.rig.orbit.auto = false; this.rig.orbit.idle = -6;
+    this.rig.orbit.dist = 6.2 * this.carScale(); this.rig.orbit.pitch = 0.12; this.rig.orbit.auto = false; this.rig.orbit.noAuto = true; this.rig.orbit.idle = 0;
+    this.wake();
     this.cockpit.root.visible = false; this.car3d.setInteriorMode(false);
     this._gv = null; this.frameGarageView();
   }
@@ -487,7 +526,8 @@ class Game {
     this.rig.orbit.dist = 6.2 * this.carScale() * clamp((0.62 * W) / Math.max(1, W - pw), 1, 1.6);
   }
   closeGarage() {
-    this.garageShift = 0; this._gv = null;
+    this.garageShift = 0; this._gv = null; this.rig.orbit.noAuto = false;
+    this.wake();
     this.ensureCockpit(); this.precompile();
     if (this.garageFrom === 'paused' || this.garageFrom === 'playing') {
       this.state = 'paused'; this.ui.show('pause');
@@ -503,7 +543,7 @@ class Game {
     this.ui.show('photo');
     this.photoCam = this.rig.mode;
     this.rig.setMode('orbit');
-    this.rig.orbit.auto = false; this.rig.orbit.dist = 6.5 * this.carScale(); this.rig.orbit.pitch = 0.15;
+    this.rig.orbit.auto = false; this.rig.orbit.noAuto = false; this.rig.orbit.dist = 6.5 * this.carScale(); this.rig.orbit.pitch = 0.15;
     this.updateCameraVisibility();
     this.audio.horn(false);
   }
@@ -553,15 +593,48 @@ class Game {
     this.renderer.info.reset();
     const ctl = this.input.poll(dt, this.vehicle.speed);
     this.handleGlobalInput(ctl);
-    const running = this.state === 'playing' || this.state === 'menu';
+    // v5.1: only a running game simulates (menu / pause / garage are still scenes)
+    const running = this.state === 'playing';
     if (running) this.simulate(dt, ctl);
     this.updateCarSystems(dt, ctl);
-    // v5 battery: while paused the scene is static, so redraw only every 10th frame
-    // (settings changes still show within ~0.2 s); the canvas keeps the last image
-    this._pf = this.state === 'paused' ? (this._pf || 0) + 1 : 0;
-    if (this._pf > 3 && this._pf % 10 !== 0) return;
     this.updateVisuals(dt, ctl, running);
     this.adaptiveQuality(dt);
+    if (this.state === 'menu' || this.state === 'garage' || this.state === 'paused') this.stillCheck();
+    else if (this._still) this._still.n = 0;
+  }
+
+  // v5.1 battery: in the menu, pause menu and garage nothing moves, so once the
+  // picture is complete (camera still, framing glide done, world streamed in,
+  // clock at its target) the render loop is stopped. Any input, resize or UI
+  // action wakes it (wake()); the garage renders while the car is orbited.
+  stillCheck() {
+    const S = this._still || (this._still = { n: 0, m: new Float64Array(32) });
+    const a = this.camera.matrixWorld.elements, b = this.camera.projectionMatrix.elements;
+    let moved = false;
+    for (let i = 0; i < 16; i++) { if (Math.abs(a[i] - S.m[i]) > 1e-5 || Math.abs(b[i] - S.m[16 + i]) > 1e-6) moved = true; S.m[i] = a[i]; S.m[16 + i] = b[i]; }
+    const tShift = this.state === 'menu' ? (document.documentElement.dir === 'rtl' ? 1 : -1) * 0.2 : this.state === 'garage' ? (this.garageShift || 0) : this.viewShift || 0;
+    const busy = moved || Math.abs((this.viewShift || 0) - tShift) > 0.002 || (this.hourTarget != null && this.hour !== this.hourTarget)
+      || (this.terrain && this.terrain.queue && (this.terrain.queue.length || this.terrain.active)) || this.captureNext;
+    S.n = busy ? 0 : S.n + 1;
+    if (S.n > 12 && !this.noSleep) this.sleep();
+  }
+  sleep() {
+    if (this.sleeping) return;
+    this.sleeping = true;
+    this.renderer.setAnimationLoop(null);
+    // a gamepad has no events: look at it a few times a second while asleep
+    this._padT = setInterval(() => {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const p of pads) if (p && p.connected && (p.buttons.some((x) => x.pressed) || p.axes.some((x) => Math.abs(x) > 0.5))) { this.wake(); return; }
+    }, 200);
+  }
+  wake() {
+    if (this._still) this._still.n = 0;
+    if (!this.sleeping) return;
+    this.sleeping = false;
+    clearInterval(this._padT);
+    this.last = performance.now();
+    this.renderer.setAnimationLoop(() => this.frame());
   }
 
   handleGlobalInput(ctl) {
@@ -658,10 +731,6 @@ class Game {
     const ph = this.cockpit.wiperStroke;
     if (this.state === 'playing' && this.cockpit.wipersMoving && ((prevPh < 0.5 && ph >= 0.5) || ph < prevPh)) this.audio.wiper(this.rig.mode === 'cockpit', wm === 'fast' ? 1.5 : 1);
     this.cockpit.rainU.uSpeedW.value = Math.abs(v.forwardSpeed);
-    // nitro flame + sound (glow > 1 only with bloom: selective bloom of the flame)
-    const g = this.settings.gfx, nk = v.nitroK || 0;
-    this.car3d.setNitro(nk, g.post && g.bloom && g.nitroBloom ? 3.2 : 1.4, this.wiperTime);
-    if (this.state === 'playing' || nk > 0.01) this.audio.nitro(this.state === 'playing' ? nk : 0, this.state === 'playing' && v.nitroOn);
   }
 
   simulate(dt, ctl) {
@@ -855,7 +924,7 @@ class Game {
     for (let i = 0; i < 3; i++) ft[i] = Math.round(this.fogTint[i] * 50) / 50;
     this.sky.update(this.hour, this.camera, this.car3d.root.position, ft, lakeW, this.baseH, dt, W);
     // ambient traffic
-    if (this.traffic) this.traffic.update(dt, v, this.camera, night, running && (this.state === 'playing' || this.state === 'menu'), lm);
+    if (this.traffic) this.traffic.update(dt, v, this.camera, night, running, lm);
     this.roads.poolMat.uniforms.uNight.value = night;
     // cockpit instruments
     if (this.cockpit.root.visible) {
@@ -872,7 +941,7 @@ class Game {
     // the drop layer only costs fill-rate when there is water on the glass
     this.cockpit.rainMesh.visible = this.cockpit.root.visible && this.cockpit.rainU.uRainW.value > 0.004;
     // world streaming
-    const budget = this.state === 'menu' ? 3 : 4;
+    const budget = this.state === 'playing' ? 4 : 6; // still scenes finish streaming sooner, then sleep
     const fw = v.axis(2);
     this.terrain.update(pos[0], pos[2], budget, false, fw[0], fw[2]);
     this.roads.update(pos[0], pos[2], f, 2.5);
@@ -880,11 +949,11 @@ class Game {
     this.grass.updateMap(this.camera.position);
     this.grass.update(this.camera.position, this.car3d.root.position, this.sky, U.uBiomeGrass.value, this.camera);
     this.wfx.update(dt, this.camera, v.vel, W, this.sky);
-    for (const e of W.events) if (e.type === 'lightning' && (this.state === 'playing' || this.state === 'menu')) this.audio.thunder(e.dist);
+    for (const e of W.events) if (e.type === 'lightning' && this.state === 'playing') this.audio.thunder(e.dist);
     W.events.length = 0;
     this.updateEffects(dt, running);
     // audio
-    const playing = this.state === 'playing' || this.state === 'menu';
+    const playing = this.state === 'playing';
     this.audio.snowRoad = W.roadSnow;
     this.audio.update(v, dt, this.rig.mode === 'cockpit', playing);
     this.audio.updateAmbience({
@@ -901,8 +970,7 @@ class Game {
     }
     // HUD
     if (this.state === 'playing' || this.state === 'paused') {
-      this.ui.updateHud({ car: v, mode: this.mode, drift: this.drift, biome, fps: this.fpsAvg, cameraMode: this.rig.mode, dist: (f - this.distStart) * DS, sys: this.sys, lights: lm, wiper: this.wiperMode(), weather: W, temp: W.temperature(w, this.hour), night: this.sky.atmos.night, nitro: this._nitroSt || (this._nitroSt = { amt: 1, on: false, ready: true }) });
-      this._nitroSt.amt = v.nitro ?? 1; this._nitroSt.on = !!v.nitroOn; this._nitroSt.ready = !v.nitroLock && (v.nitro ?? 1) > 0.02;
+      this.ui.updateHud({ car: v, mode: this.mode, drift: this.drift, biome, fps: this.fpsAvg, cameraMode: this.rig.mode, dist: (f - this.distStart) * DS, sys: this.sys, lights: lm, wiper: this.wiperMode(), weather: W, temp: W.temperature(w, this.hour), night: this.sky.atmos.night });
       this.ui.updateTouchVisual(ctl.steer);
       this.mapT = (this.mapT || 0) - dt;
       if (s.showMap && this.mapT <= 0) { this.mapT = 0.08; this.ui.drawMinimap(this.world, v, f); }
@@ -924,16 +992,16 @@ class Game {
     }
     // v5: planar reflection of the player car on the wet road (High+): car-only layer,
     // quarter-ish resolution (soft for free), every 2nd frame, composited in the road shader
-    this.renderCarReflection(s.gfx.carReflect && U.uWet.value > 0.06 && this.rig.mode !== 'cockpit' && (this.state === 'playing' || this.state === 'menu' || this.state === 'photo'));
+    this.renderCarReflection(s.gfx.carReflect && !(this.aqCut && this.aqCut.fx) && U.uWet.value > 0.06 && this.rig.mode !== 'cockpit' && (this.state === 'playing' || this.state === 'menu' || this.state === 'photo'));
     // v5: in the dark the shadow pass is refreshed only every 20th frame (moonlight shadows are faint)
-    if (s.gfx.shadows) this.renderer.shadowMap.autoUpdate = this.sky.sun.intensity > 0.35 || (this.frameCount % 20) === 0;
+    if (s.gfx.shadows) { const sr = this.aqCut && this.aqCut.shadowRate || 1; this.renderer.shadowMap.autoUpdate = (this.sky.sun.intensity > 0.35 && (this.frameCount % sr) === 0) || (this.frameCount % 20) === 0; }
     // render
     const speedBlur = this.rig.mode === 'chase' || this.rig.mode === 'hood' ? clamp((v.speed - 25) / 50, 0, 1) * 0.9 : clamp((v.speed - 30) / 60, 0, 1) * 0.5;
     const lines = this.rig.mode === 'chase' && this.state === 'playing' ? clamp((v.speed - 33) / 30, 0, 1) : 0;
     // v5 sun rays (High+): sun projected to the screen; strongest with a low sun, gone under cloud / at night
     let rays = 0;
     const PP = this._pp || (this._pp = { sunUV: new THREE.Vector2(), rayCol: new THREE.Color(), v: new THREE.Vector3() });
-    if (s.gfx.godRays && s.gfx.post && s.gfx.bloom && this.rig.mode !== 'cockpit') {
+    if (s.gfx.godRays && s.gfx.post && s.gfx.bloom && !(this.aqCut && this.aqCut.fx) && this.rig.mode !== 'cockpit') {
       const A = this.sky.atmos, sv = PP.v.copy(A.sunDir).multiplyScalar(2000).add(this.camera.position).project(this.camera);
       if (sv.z < 1 && A.elev > -0.02) {
         PP.sunUV.set(sv.x * 0.5 + 0.5, sv.y * 0.5 + 0.5);
@@ -943,7 +1011,7 @@ class Game {
       }
     }
     this.post.render(this.scene, this.camera, {
-      exposure: this.sky.atmos.exposure, bloom: 0.09 + night * 0.06 + W.lightning * 0.1, speedBlur: this.state === 'playing' && s.gfx.motionBlur ? speedBlur : 0,
+      exposure: this.sky.atmos.exposure, bloom: 0.09 + night * 0.06 + W.lightning * 0.1, speedBlur: this.state === 'playing' && s.gfx.motionBlur && !(this.aqCut && this.aqCut.fx) ? speedBlur : 0, sharpen: this.renderScale < 0.999 && (s.gfx.shaderQ ?? 2) >= 2 ? 0.6 : 0,
       vignette: this.state === 'photo' ? 0.3 : this.rig.mode === 'cockpit' ? 0.25 : 0.38, speedLines: lines,
       rays, sunUV: PP.sunUV, rayCol: PP.rayCol,
     });
@@ -956,12 +1024,13 @@ class Game {
     if (!on) { if (R.rt && !this.settings.gfx.carReflect) { R.rt.dispose(); R.rt = null; } return; }
     const r = this.renderer;
     const size = r.getDrawingBufferSize(R.s);
-    const w = Math.max(64, Math.floor(size.x * 0.4)), h = Math.max(64, Math.floor(size.y * 0.4));
+    const kd = 0.4 * Math.min(1, 1.25 / Math.max(1e-3, r.getPixelRatio())); // v5.1: from CSS pixels (soft image)
+    const w = Math.max(64, Math.floor(size.x * kd)), h = Math.max(64, Math.floor(size.y * kd));
     if (!R.rt || R.rt.width !== w || R.rt.height !== h) { if (R.rt) R.rt.dispose(); R.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true }); R.skip = 0; }
     // tag the car (layer 3) once per model; lights join the layer so it is lit
     if (R.tagged !== this.car3d) {
       R.tagged = this.car3d;
-      this.car3d.root.traverse((o) => { if (o.isMesh && o !== this.car3d.blob && o !== this.car3d.flame && !this.car3d.beamMeshes.includes(o)) o.layers.enable(3); });
+      this.car3d.root.traverse((o) => { if (o.isMesh && o !== this.car3d.blob && !this.car3d.beamMeshes.includes(o)) o.layers.enable(3); });
       this.sky.sun.layers.enable(3); this.sky.hemi.layers.enable(3);
     }
     U.uResInv.value.set(1 / size.x, 1 / size.y);
@@ -1059,23 +1128,23 @@ class Game {
     this.sparks.update(running ? dt : 0);
   }
 
-  // Adaptive quality aiming at a steady 60 fps (v4). A ladder of steps, each
-  // cheaper than the last: resolution first (least visible), then shadow map
-  // size, grass and the near tree band, then draw distance; the named preset
-  // only drops when the whole ladder is used. Steps go back up slowly when
-  // there is headroom, and a step that had to be undone soon after going up is
-  // not retried for a minute (no oscillation).
+  // Adaptive quality aiming at a steady 60 fps (v5.1). A ladder of steps that
+  // first gives up the expensive effects and keeps the pixels: 1 shadow map
+  // half size + one grass level + fewer near trees, 2 sun rays / motion blur /
+  // wet-road car reflection off + half particles, 3 shadows refreshed every 3rd
+  // frame + no grass, 4 draw distance -18 %; only then resolution, in small
+  // steps (never below 0.8 of the preset on High/Ultra) as the last resort.
+  // Steps climb back after sustained headroom; a step that had to be undone
+  // soon after going up is blocked for a while (no oscillation). With "Auto
+  // quality" off nothing changes on its own.
   adaptiveQuality(dt) {
     if (this.state !== 'playing') return;
     const s = this.settings;
     const L = this.aq || (this.aq = { level: 0, lowT: 0, highT: 0, upAt: -1e9, block: 0, t: 0, fails: 0 });
+    if (!s.autoQuality) { if (L.level) { L.level = 0; this.applyAdaptive(); } return; }
     L.t += dt;
     const fps = this.fpsAvg;
-    const ladder = this.aqLadder();
-    const maxLevel = ladder.length - 1 + 3; // + shadows/grass/trees, draw distance, particles
-    // v5: reacts in 0.35-0.9 s (resolution steps first, cheapest to see), climbs back only
-    // after 8 s of real headroom; a step that failed soon after climbing is blocked longer each time
-    // after any change wait one full FPS window (0.5 s) + a frame so the next decision sees the new cost
+    const maxLevel = AQ_FEATURE_STEPS + this.aqRes().length;
     if (L.cool > 0) { L.cool -= dt; L.lowT = 0; L.highT = 0; return; }
     L.lowT = fps < 52 ? L.lowT + dt : Math.max(0, L.lowT - dt * 0.5);
     L.highT = fps > 58.5 ? L.highT + dt : 0;
@@ -1083,15 +1152,14 @@ class Game {
     let changed = false;
     const wait = fps < 30 ? 0.35 : fps < 42 ? 0.6 : 0.9;
     if (L.lowT > wait && L.level < maxLevel && (this.playTime || 0) > 1.5) {
-      L.level += fps < 30 && L.level < ladder.length - 2 ? 2 : 1;
-      L.level = Math.min(L.level, maxLevel);
+      L.level = Math.min(maxLevel, L.level + (fps < 30 && L.level < AQ_FEATURE_STEPS - 1 ? 2 : 1));
       L.lowT = 0; changed = true;
       if (L.t - L.upAt < 20) { L.fails++; L.block = 30 * Math.min(4, L.fails); }
-    } else if (L.highT > 8 && L.level > 0 && L.block <= 0) {
+    } else if (L.highT > 6 && L.level > 0 && L.block <= 0) {
       L.level--; L.highT = 0; L.upAt = L.t; changed = true;
     }
     if (changed) { this.applyAdaptive(); L.cool = 0.6; }
-    if (!s.autoQuality || (this.playTime || 0) < 6) return;
+    if ((this.playTime || 0) < 6) return;
     this.slowT = fps < 30 && L.level >= maxLevel ? (this.slowT || 0) + dt : 0;
     const idx = PRESET_ORDER.indexOf(s.preset);
     if (this.slowT > 4 && idx > 0) {
@@ -1099,33 +1167,36 @@ class Game {
       s.preset = PRESET_ORDER[idx - 1];
       s.gfx = { ...PRESETS[s.preset] };
       this.saveSettings();
-      L.level = 2;
+      L.level = AQ_FEATURE_STEPS;
       this.applyGraphics();
       this.ui.toast(`${t('qualityLowered')}: ${t(s.preset)}`, 2400);
     }
   }
-  aqLadder() { return device.cls !== 'desktop' ? [1, 0.9, 0.8, 0.72, 0.64, 0.57, 0.5] : [1, 0.9, 0.81, 0.73, 0.66, 0.6]; }
+  adaptiveReset() { if (this.aq) { this.aq.level = 0; this.aq.fails = 0; this.aq.block = 0; } this.applyAdaptive(); }
+  // resolution steps (fractions of the preset's render scale), used only after every feature step
+  aqRes() { const hi = this.settings.preset === 'high' || this.settings.preset === 'ultra'; return hi ? [0.93, 0.86, 0.8] : [0.92, 0.85, 0.78, 0.72]; }
   // map the adaptive level onto the renderer / world settings
   applyAdaptive() {
     const L = this.aq || { level: 0 };
-    const ladder = this.aqLadder();
-    const n = ladder.length - 1;
-    const lv = L.level;
-    this.dynScale = ladder[Math.min(lv, n)];
+    const lv = L.level, F = AQ_FEATURE_STEPS;
+    const resL = this.aqRes();
+    this.dynScale = lv > F ? resL[Math.min(lv - F, resL.length) - 1] : 1;
     const g = this.settings.gfx;
-    const extra = Math.max(0, lv - n); // 1: shadows/grass/near trees, 2: + draw distance, 3: + particles
+    const cut = this.aqCut || (this.aqCut = {});
+    cut.fx = lv >= 2; cut.shadowRate = lv >= 3 ? 3 : 1;
     const sh = this.sky.sun.shadow;
-    const res = extra >= 1 ? Math.max(512, (g.shadowRes || 2048) / 2) : (g.shadowRes || 2048);
+    const res = lv >= 1 ? Math.max(512, (g.shadowRes || 2048) / 2) : (g.shadowRes || 2048);
     if (g.shadows && sh.mapSize.x !== res) { sh.mapSize.set(res, res); if (sh.map) { sh.map.dispose(); sh.map = null; } }
-    const [gG, gR] = GRASS_LEVELS[Math.max(0, (g.grass ?? 0) - (extra >= 1 ? 1 : 0))] || [0, 0];
-    const gl = (g.grass ?? 0) * 10 + (extra >= 1 ? 1 : 0);
+    const gDrop = lv >= 3 ? 9 : lv >= 1 ? 1 : 0;
+    const [gG, gR] = GRASS_LEVELS[Math.max(0, (g.grass ?? 0) - gDrop)] || [0, 0];
+    const gl = (g.grass ?? 0) * 10 + gDrop;
     if (this._aqGrass !== gl) { this._aqGrass = gl; this.grass.setQuality(gG, gR); this.grass.updateMap(new THREE.Vector3(...this.vehicle.pos), true); }
     if (this.terrain) {
-      this.terrain.treeHQ = (g.treeHQ ?? 280) * (extra >= 1 ? 0.6 : 1);
-      const dd = g.drawDist * (extra >= 2 ? 0.82 : 1);
+      this.terrain.treeHQ = (g.treeHQ ?? 280) * (lv >= 1 ? 0.6 : 1);
+      const dd = g.drawDist * (lv >= 4 ? 0.82 : 1);
       if (this.terrain.drawDist !== dd) { this.terrain.drawDist = dd; this.roads.drawDist = dd; }
     }
-    this.smoke.setMax(Math.round(g.particles * (extra >= 3 ? 0.5 : 1)));
+    this.smoke.setMax(Math.round(g.particles * (lv >= 2 ? 0.5 : 1)));
     this.resize();
   }
 

@@ -1,13 +1,14 @@
 // v5 feature checks (node tests/v5_features.mjs):
 //  1 device defaults: iPhone + Android -> Low (low-memory Android -> Battery), desktop -> Medium,
-//    phone DPR capped (<= 1.5 x resScale), never High automatically
+//    v5.1 sharper: phones on Low render >= 1.5 px per CSS px, desktop Medium native; never High automatically
 //  2 settings v4 -> v5 migration (auto High on a phone drops to Low; named preset picks v5 values;
 //    custom keeps its values + gains the new fields)
 //  3 Battery preset compiles the cheap shader path (program cache key -q0), no shadows/post/mirror
-//  4 nitro: N key held -> boost + bar drains + flame visible + HUD bar; released -> recharges;
-//    touch button works; fa/en labels
-//  5 adaptive quality: a slow run steps resolution down within ~1 s, one step per FPS window,
-//    climbs back only after sustained headroom, no oscillation
+//  4 (v5.1) the boost feature is gone: no N2O button / HUD bar / N binding; unknown old key
+//    bindings and gfx flags are dropped on load
+//  5 adaptive quality (v5.1): a slow run first drops effects (resolution untouched), resolution only
+//    as the last steps (floor 0.8 on High/Ultra), climbs back after sustained headroom, no oscillation;
+//    Auto quality off = no changes
 //  6 graphics toggles for the new effects are in Settings (fa + en), moon icon on clear nights
 //  0 console errors everywhere
 import { chromium } from '/tmp/tools/node_modules/playwright/index.mjs';
@@ -40,7 +41,7 @@ const S = (g) => ({ preset: g.settings.preset, gfx: g.settings.gfx, pr: g.render
 for (const [name, dev, init, want] of [['iPhone', IPHONE, null, 'low'], ['Android', ANDROID, null, 'low'], ['Android 2 GB', ANDROID, { k: 'deviceMemory', v: 2 }, 'battery'], ['desktop', DESK, null, 'medium']]) {
   const { ctx, p } = await open(dev, null, init);
   const r = await p.evaluate(() => { const g = window.__game; return { preset: g.settings.preset, pr: g.renderer.getPixelRatio(), res: g.settings.gfx.resScale, cap: g.settings.gfx.dprCap, traffic: g.settings.traffic }; });
-  const prOk = r.pr <= Math.min(dev.deviceScaleFactor, r.cap) * r.res + 1e-6;
+  const prOk = Math.abs(r.pr - Math.min(dev.deviceScaleFactor, r.cap) * r.res) < 1e-6 && (want !== 'low' || r.pr >= 1.5) && (want !== 'medium' || r.pr >= 1);
   check(`default preset ${name}`, r.preset === want && prOk, JSON.stringify(r));
   await ctx.close();
 }
@@ -49,17 +50,17 @@ for (const [name, dev, init, want] of [['iPhone', IPHONE, null, 'low'], ['Androi
 {
   const { ctx, p } = await open(IPHONE, { v: 4, preset: 'high', autoQuality: true, lang: 'en', seed: 4242, traffic: 'low' });
   const r = await p.evaluate(() => { const g = window.__game; return { preset: g.settings.preset, v: g.settings.v, shaderQ: g.settings.gfx.shaderQ, saved: JSON.parse(localStorage.getItem('driftinf.settings.v1')).v }; });
-  check('v4 auto High on a phone migrates to Low (v5)', r.preset === 'low' && r.v === 5 && r.shaderQ === 1 && r.saved === 5, JSON.stringify(r));
+  check('v4 auto High on a phone migrates to Low (v6)', r.preset === 'low' && r.v === 6 && r.shaderQ === 1 && r.saved === 6, JSON.stringify(r));
   await ctx.close();
 }
 {
-  const { ctx, p } = await open(DESK, { v: 4, preset: 'custom', autoQuality: false, lang: 'en', seed: 4242, gfx: { resScale: 0.66, drawDist: 700, treeDist: 400, treeDensity: 0.5, shadows: false, post: true, bloom: true, detail: 1, physicsHz: 180, particles: 90, grass: 1 } });
-  const r = await p.evaluate(() => { const g = window.__game.settings; return { preset: g.preset, res: g.gfx.resScale, dd: g.gfx.drawDist, cap: g.gfx.dprCap, q: g.gfx.shaderQ, nb: g.gfx.nitroBloom, mr: g.gfx.mirrorRate }; });
-  check('custom settings keep values + gain v5 fields', r.preset === 'custom' && r.res === 0.66 && r.dd === 700 && r.cap === 1.5 && r.q === 2 && r.nb !== undefined && r.mr !== undefined, JSON.stringify(r));
+  const { ctx, p } = await open(DESK, { v: 4, preset: 'custom', autoQuality: false, lang: 'en', seed: 4242, keys: { boost: ['KeyN'] }, gfx: { flameGlow: true, resScale: 0.66, drawDist: 700, treeDist: 400, treeDensity: 0.5, shadows: false, post: true, bloom: true, detail: 1, physicsHz: 180, particles: 90, grass: 1 } });
+  const r = await p.evaluate(() => { const g = window.__game.settings; return { preset: g.preset, res: g.gfx.resScale, dd: g.gfx.drawDist, cap: g.gfx.dprCap, q: g.gfx.shaderQ, nb: g.gfx.flameGlow, mr: g.gfx.mirrorRate, nk: g.keys.boost, saved: localStorage.getItem('driftinf.settings.v1') }; });
+  check('custom settings keep values + gain v5 fields, unknown old fields dropped', r.preset === 'custom' && r.res === 0.66 && r.dd === 700 && r.cap === 1.5 && r.q === 2 && r.nb === undefined && r.nk === undefined && !/flameGlow|boost/.test(r.saved) && r.mr !== undefined, JSON.stringify({ ...r, saved: undefined }));
   await ctx.close();
 }
 
-// 3 battery preset + 4 nitro + 6 toggles (desktop, then touch)
+// 3 battery preset + 4 boost removed + 6 toggles (desktop, then touch)
 {
   const { ctx, p } = await open(DESK, { v: 5, preset: 'battery', autoQuality: false, lang: 'en', seed: 4242, timeOfDay: 'day', weather: 'clear', traffic: 'off' });
   const r = await p.evaluate(() => {
@@ -72,32 +73,15 @@ for (const [name, dev, init, want] of [['iPhone', IPHONE, null, 'low'], ['Androi
     return { q0: keys.some((k) => /di-[a-z0-9]+-q0/.test(k)), q2: keys.some((k) => /di-[a-z0-9]+-q2/.test(k)), shadows: g.renderer.shadowMap.enabled, post: g.post.enabled, mirror: !!g.cockpit.mirrorRT, pr: g.renderer.getPixelRatio(), calls: g.renderer.info.render.calls };
   });
   check('Battery preset: cheap shader path, no shadows/post/mirror', r.q0 && !r.q2 && !r.shadows && !r.post && !r.mirror, JSON.stringify(r));
-  // nitro by keyboard
-  const n = await p.evaluate(async () => {
-    const g = window.__game, v = g.vehicle;
-    const step = (n) => { for (let k = 0; k < n; k++) { g.last = performance.now() - 33; g.frame(); } };
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));
-    for (let k = 0; k < 60; k++) { v.step(1 / 120, { throttle: 1 }, { auto: true }); }
-    // physics up to speed fast (render only a few frames)
-    while (v.forwardSpeed < 22) for (let k = 0; k < 120; k++) v.step(1 / 120, { throttle: 1 }, { auto: true, tcs: true });
-    step(2);
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN', key: 'n' }));
-    step(12);
-    const on = { on: v.nitroOn, k: v.nitroK, bar: v.nitro, flame: g.car3d.flame.visible, fill: document.getElementById('nitroFill').style.transform, cls: document.getElementById('nitroFill').classList.contains('on') };
-    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyN', key: 'n' }));
-    step(30); // the flame fades out over ~0.6 s
-    const off = { on: v.nitroOn, bar: v.nitro, flame: g.car3d.flame.visible };
-    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'w' }));
-    return { on, off };
-  });
-  check('nitro: N held boosts, drains, flame + HUD bar', n.on.on && n.on.k > 0.5 && n.on.bar < 1 && n.on.flame && n.on.cls && /scaleX\(0\.9/.test(n.on.fill), JSON.stringify(n.on));
-  check('nitro: released -> off, recharging, flame hidden', !n.off.on && !n.off.flame && n.off.bar > n.on.bar, JSON.stringify(n.off));
+  // v5.1: the boost feature is gone (HUD, touch, key map, help text)
+  const nn = await p.evaluate(() => ({ keyN: Object.values(window.__game.settings.keys).some((k) => k.includes('KeyN')), txt: /N2O|\bN (hold)|View\/Select/.test(document.documentElement.innerHTML + JSON.stringify(window.__game.ui && Object.keys(window.__game.settings))) }));
+  check('boost removed: no N binding / N2O button / help text', !nn.keyN && !nn.txt, JSON.stringify(nn));
   // settings toggles (en) + fa labels
   const t = await p.evaluate(async () => {
     const g = window.__game; g.pause(); g.ui.setTab = 'graphics'; g.ui.openSettings();
     await new Promise((r) => setTimeout(r, 300));
     const txt = document.body.innerText;
-    const en = ['Battery saver', 'Clear-coat car paint', 'Car reflection on wet road', 'Sun rays', 'Motion blur', 'Nitro flame glow'].filter((w) => !txt.includes(w));
+    const en = ['Battery saver', 'Clear-coat car paint', 'Car reflection on wet road', 'Sun rays', 'Motion blur', 'Auto quality', 'Resolution'].filter((w) => !txt.includes(w));
     return { missing: en, sel: [...document.querySelectorAll('select[data-preset] option')].map((o) => o.value) };
   });
   check('Settings show the v5 graphics toggles + Battery preset (en)', !t.missing.length && t.sel[0] === 'battery', JSON.stringify(t));
@@ -110,17 +94,11 @@ for (const [name, dev, init, want] of [['iPhone', IPHONE, null, 'low'], ['Androi
     g.startMode('free'); g.debugTeleport(0, 300, 0); g.hour = 23; g.hourTarget = 23;
     g.renderer.setAnimationLoop(null);
     while (v.forwardSpeed < 22) for (let k = 0; k < 120; k++) v.step(1 / 120, { throttle: 1 }, { auto: true, tcs: true });
-    const btn = document.getElementById('tNitro'); const rc = btn.getBoundingClientRect();
-    const ev = (type) => btn.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, clientX: rc.x + 5, clientY: rc.y + 5, isPrimary: true, pointerType: 'touch' }));
-    const gas = document.getElementById('tGas'); const rg = gas.getBoundingClientRect();
-    gas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 8, clientX: rg.x + rg.width / 2, clientY: rg.y + rg.height * 0.8, pointerType: 'touch' }));
-    ev('pointerdown');
     for (let k = 0; k < 10; k++) { g.last = performance.now() - 33; g.frame(); }
-    const res = { on: v.nitroOn, label: btn.innerText.trim(), visible: rc.width > 30 && rc.height > 30, wx: document.getElementById('wxIcon').innerHTML.includes('M15.5'), dir: document.documentElement.dir };
-    ev('pointerup');
+    const res = { boostBtn: /N2O/.test(document.getElementById('touch') ? document.getElementById('touch').innerHTML : ''), wx: document.getElementById('wxIcon').innerHTML.includes('M15.5'), dir: document.documentElement.dir };
     return res;
   });
-  check('touch nitro button (fa «نیترو»), moon icon on a clear night', r.on && r.label === 'نیترو' && r.visible && r.wx && r.dir === 'rtl', JSON.stringify(r));
+  check('touch HUD (fa): no N2O button, moon icon on a clear night', !r.boostBtn && r.wx && r.dir === 'rtl', JSON.stringify(r));
   await ctx.close();
 }
 
@@ -136,12 +114,17 @@ for (const [name, dev, init, want] of [['iPhone', IPHONE, null, 'low'], ['Androi
     const firstStep = slow.findIndex((l) => l > 0) / 30;
     const slow2 = run(24, 1.2); // keep slow: steps spaced by the cooldown
     const steps = [...slow, ...slow2]; let changes = 0; for (let i = 1; i < steps.length; i++) if (steps[i] !== steps[i - 1]) changes++;
+    const lvlEarly = g.aq.level, scaleEarly = g.dynScale, fxCut = !!(g.aqCut && g.aqCut.fx);
+    run(24, 12); // keeps failing: the resolution steps come last
     const lvl = g.aq.level, scale = g.dynScale;
     const mid = run(57, 6); // good but not great: no climb, no drop
-    const good = run(60, 9.5); // sustained headroom: climbs one step
-    return { firstStep, changes, lvl, scale, midStable: mid.every((l) => l === lvl), climbed: good[good.length - 1] === lvl - 1 };
+    const good = run(60, 7.5); // sustained headroom: climbs one step
+    const climbedScale = g.dynScale;
+    g.settings.preset = 'high'; const hiFloor = Math.min(...g.aqRes()); g.settings.preset = 'medium';
+    g.settings.autoQuality = false; run(20, 3); const offLevel = g.aq.level, offScale = g.dynScale; g.settings.autoQuality = true;
+    return { firstStep, changes, lvlEarly, scaleEarly, fxCut, lvl, scale, midStable: mid.every((l) => l === lvl), climbed: good[good.length - 1] === lvl - 1, climbedScale, hiFloor, offLevel, offScale };
   });
-  check('adaptive quality: first step < 1 s, resolution first, spaced, no oscillation', r.firstStep > 0 && r.firstStep < 1 && r.changes >= 2 && r.changes <= 4 && r.scale < 1 && r.midStable && r.climbed, JSON.stringify(r));
+  check('adaptive quality: first step < 1 s, effects before resolution, spaced, res last + climbs back, High floor 0.8, off = no change', r.firstStep > 0 && r.firstStep < 1 && r.changes >= 2 && r.changes <= 4 && r.scaleEarly === 1 && r.fxCut && r.scale < 1 && r.scale >= 0.7 && r.midStable && r.climbed && r.climbedScale > r.scale && r.hiFloor >= 0.8 && r.offLevel === 0 && r.offScale === 1, JSON.stringify(r));
   await ctx.close();
 }
 

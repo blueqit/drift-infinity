@@ -150,9 +150,12 @@ export class RoadManager {
         #if DI_Q > 0
         // v5: aggregate grain - light and dark stones in the binder (fades out before it aliases)
         float agg = dhash12(floor(p * 38.0));
-        float aggK = (1.0 - smoothstep(0.004, 0.025, fw)) * (1.0 - 0.6 * wear);
-        asph *= 1.0 + (step(0.95, agg) * 0.1 - step(agg, 0.05) * 0.07) * aggK;
+        float aggK = (1.0 - smoothstep(0.003, 0.012, fw)) * (1.0 - 0.6 * wear) * (1.0 - 0.85 * uWet); // v5.1: subtle, gone when wet (no shimmer)
+        asph *= 1.0 + (step(0.95, agg) * 0.06 - step(agg, 0.05) * 0.045) * aggK;
         #endif
+        // v5.1: water fills the grain -> wet asphalt reads darker and evener (the photo
+        // grain's light/dark speckle read as glitter on a wet road); local mean from a far mip
+        if (uWet > 0.01) { vec3 aMean = texture2D(tAsphalt, p * 0.34, 7.0).rgb; aMean *= aMean * 1.15 * (0.92 + 0.16 * n); asph = mix(asph, aMean, 0.55 * uWet); }
         asph += vec3(0.012) * smoothstep(0.9, 0.0, abs(au - 2.8)) * (1.0 - wear);
         float dash = step(fract(s / 12.0), 0.5);
         float centre = (1.0 - smoothstep(0.07, 0.1, au)) * dash;
@@ -214,7 +217,7 @@ export class RoadManager {
         col = mix(col, sn.rgb, snowK);
         col = mix(col, col * vec3(0.82, 0.84, 0.88) + 0.02, uSnowCover * tracks * (1.0 - shoulder) * 0.6); // slush
         diffuseColor.rgb = col;
-        float rWet = wet * (1.0 - snowK); float rPud = puddle * (1.0 - snowK); float rDamp = damp * (1.0 - snowK); float rGvA = gv.a; float rPaint = paintA * (1.0 - shoulder); float rKerb = kerbBand; float rSnow = snowK; float rDirt = dirtK; float rH = hgt; float rShoulder = shoulder;
+        float rWet = wet * (1.0 - snowK); float rPud = puddle * (1.0 - snowK); float rDamp = damp * (1.0 - snowK); float rGvA = gv.a; float rPaint = paintA * (1.0 - shoulder); float rKerb = kerbBand; float rSnow = snowK; float rDirt = dirtK; float rH = hgt; float rShoulder = shoulder; float rFw = fw;
       `,
       roughFrag: `
         roughnessFactor = mix(0.82, 0.6, rPaint);
@@ -229,6 +232,8 @@ export class RoadManager {
         roughnessFactor = mix(roughnessFactor, 0.12, rDamp * (1.0 - rDirt * 0.5));
         roughnessFactor = mix(roughnessFactor, 0.03, rPud);
         roughnessFactor = mix(roughnessFactor, 0.55, rSnow);
+        // v5.1 specular anti-aliasing: a texel-sized wet highlight can't be resolved by a pixel far away -> widen the lobe with distance
+        roughnessFactor = max(roughnessFactor, clamp(rFw * 9.0, 0.0, 0.32) * (1.0 - 0.7 * rPud));
       `,
       emissiveFrag: `
         #if DI_Q >= 2
@@ -248,7 +253,7 @@ export class RoadManager {
           vec3 nd = unpackN(texture2D(tDirtN, p * 0.22), 1.2);
           vec3 ng = unpackN(texture2D(tGravelN, p * 0.55), 1.2);
           vec3 tn = normalize(mix(mix(na, nd, rDirt), ng, rShoulder * (1.0 - rDirt * 0.5)));
-          tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), clamp(rPud + rWet * 0.45 + rSnow * 0.7 + (1.0 - aaMid) * 0.6, 0.0, 1.0))); // v5: water fills the texture -> fewer sparkles
+          tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), clamp(rPud + rWet * 0.75 + rDamp * 0.4 + rSnow * 0.7 + (1.0 - aaMid) * 0.7, 0.0, 1.0))); // v5.1: water fills the texture -> no sparkles
           normal = nmap(normal, vViewPosition, p, tn);
         }
       `,

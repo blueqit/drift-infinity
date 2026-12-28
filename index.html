@@ -32,7 +32,7 @@
     <symbol id="i-right" viewBox="0 0 24 24"><path d="M21 12l-8-7v4.5H3v5h10V19z"/></symbol>
     <symbol id="i-hazard" viewBox="0 0 24 24"><path d="M12 3l10 17H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9l4.2 7.4H7.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
     <symbol id="i-wiper" viewBox="0 0 24 24"><path d="M3 18c2-8 16-8 18 0" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 19L6.5 8.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="19" r="1.6"/><path d="M15.5 9.5v1.5M18 12v1.5M9 6v1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
-    <symbol id="i-horn" viewBox="0 0 24 24"><path d="M3 10v4h3l6 4V6L6 10z"/><path d="M15 9a4 4 0 010 6M17.5 6.5a7.5 7.5 0 010 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-horn" viewBox="0 0 24 24"><path d="M1.5 10.4h6.2c2.6 0 4.9-1.2 6.6-3.2l1.7-2v13.6l-1.7-2c-1.7-2-4-3.2-6.6-3.2H1.5z"/><rect x="16.4" y="4.4" width="1.8" height="15.2" rx="0.9"/><path d="M20.2 8.6l2.2-1.4M20.6 12h2.3M20.2 15.4l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="1.6"/></symbol>
     <symbol id="i-steerL" viewBox="0 0 48 48"><path d="M30 10L14 24l16 14" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-steerR" viewBox="0 0 48 48"><path d="M18 10l16 14-16 14" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -94,7 +94,6 @@
     <div class="ind-row"><svg id="indLHud" class="ind"><use href="#i-left"/></svg><span id="gearLbl" class="gear">N</span><svg id="indRHud" class="ind"><use href="#i-right"/></svg></div>
     <div class="spd"><b id="spd">0</b><small id="spdUnit">km/h</small></div>
     <div class="rpmbar"><i id="rpmFill"></i></div>
-    <div class="nitro-row" id="nitroRow"><span data-i18n="nitro">Nitro</span><div class="nitrobar"><i id="nitroFill"></i></div></div>
     <div class="assist" id="assistLbl"></div>
   </div>
   <div id="touch" class="touch" dir="ltr">
@@ -115,7 +114,6 @@
     </div>
     <div class="t-right">
       <div class="t-col">
-        <button id="tNitro" class="t-nitro" aria-label="Nitro"><span data-i18n="nitro">Nitro</span></button>
         <div class="t-shift"><button id="tUp">▲</button><button id="tDown">▼</button></div>
         <button id="tHB" class="t-hb"><span data-i18n="hbShort">HB</span></button>
       </div>

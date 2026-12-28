@@ -58,7 +58,7 @@ void main(){
 }`;
 const BLUR = `uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;
 void main(){ float s = 0.0; for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) s += texture2D(tSrc, vUv + vec2(float(x), float(y)) * uTexel).r; gl_FragColor = vec4(vec3(s / 25.0), 1.0); }`;
-const COMPOSITE = `uniform sampler2D tScene, tBloom, tAO, tRays; uniform float uBloom, uExposure, uVignette, uSpeed, uTime, uAO, uGrain, uSat, uLines, uRays; uniform vec2 uSunUV; uniform vec3 uRayCol;
+const COMPOSITE = `uniform sampler2D tScene, tBloom, tAO, tRays; uniform float uBloom, uExposure, uVignette, uSpeed, uTime, uAO, uGrain, uSat, uLines, uRays, uSharp; uniform vec2 uSunUV, uTexel; uniform vec3 uRayCol;
 varying vec2 vUv;
 vec3 aces(vec3 x){ // fitted ACES (Narkowicz/Hill)
   const mat3 i = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
@@ -71,6 +71,19 @@ float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime) * 43758
 void main(){
   vec2 uv = vUv;
   vec3 c = texture2D(tScene, uv).rgb;
+  // v5.1 contrast-adaptive sharpening (CAS-style, 4 taps) when the scene was
+  // rendered below the screen resolution: restores edge contrast lost to the
+  // upscale without ringing (the negative lobe shrinks where contrast is high)
+  if (uSharp > 0.01) {
+    vec3 cn = texture2D(tScene, uv + vec2(0.0, uTexel.y)).rgb, cs = texture2D(tScene, uv - vec2(0.0, uTexel.y)).rgb;
+    vec3 ce = texture2D(tScene, uv + vec2(uTexel.x, 0.0)).rgb, cw = texture2D(tScene, uv - vec2(uTexel.x, 0.0)).rgb;
+    vec3 q = c / (1.0 + c); cn /= 1.0 + cn; cs /= 1.0 + cs; ce /= 1.0 + ce; cw /= 1.0 + cw;
+    vec3 mn = min(q, min(min(cn, cs), min(ce, cw))), mx = max(q, max(max(cn, cs), max(ce, cw)));
+    vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
+    vec3 wt = -amp * mix(0.08, 0.2, uSharp);
+    vec3 r = clamp((q + (cn + cs + ce + cw) * wt) / (1.0 + 4.0 * wt), 0.0, 0.995);
+    c = r / (1.0 - r);
+  }
   // speed blur toward the edges (radial)
   if (uSpeed > 0.01) {
     vec2 d = (uv - 0.5);
@@ -131,7 +144,7 @@ export class Post {
     this.blurMat = fsMat(BLUR, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.compMat = fsMat(COMPOSITE, {
       tScene: { value: null }, tBloom: { value: null }, tAO: { value: null }, uBloom: { value: 0.08 }, uExposure: { value: 1 },
-      uVignette: { value: 0.35 }, uSpeed: { value: 0 }, uTime: { value: 0 }, uAO: { value: 0 }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uLines: { value: 0 }, tRays: { value: null }, uRays: { value: 0 }, uSunUV: { value: new THREE.Vector2(0.5, 0.5) }, uRayCol: { value: new THREE.Color(1, 0.8, 0.6) },
+      uVignette: { value: 0.35 }, uSpeed: { value: 0 }, uTime: { value: 0 }, uAO: { value: 0 }, uGrain: { value: 0.012 }, uSat: { value: 1.06 }, uLines: { value: 0 }, tRays: { value: null }, uRays: { value: 0 }, uSunUV: { value: new THREE.Vector2(0.5, 0.5) }, uRayCol: { value: new THREE.Color(1, 0.8, 0.6) }, uSharp: { value: 0 }, uTexel: { value: new THREE.Vector2() },
     });
     this.w = 0; this.h = 0;
     this.targets = null;
@@ -242,6 +255,8 @@ export class Post {
     if (p.sunUV) c.uSunUV.value.copy(p.sunUV);
     if (p.rayCol) c.uRayCol.value.copy(p.rayCol);
     c.uVignette.value = p.vignette ?? 0.35;
+    c.uSharp.value = p.sharpen || 0; c.uTexel.value.set(1 / size.x, 1 / size.y);
+    c.uGrain.value = 0.006; // v5.1: lighter film grain (read as noise / softness at high res)
     c.uTime.value = (c.uTime.value + 0.017) % 100;
     this.pass(this.compMat, null);
   }

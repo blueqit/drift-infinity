@@ -166,7 +166,7 @@ export class CameraRig {
       // orbit / photo
       const o = this.orbit;
       o.idle += dt;
-      if (o.idle > 4) o.auto = true;
+      if (o.idle > 4 && !o.noAuto) o.auto = true;
       if (o.auto) o.yaw += dt * 0.18;
       const c = new THREE.Vector3(p.x, p.y + 0.5 + (this.chaseK ? this.chaseK.orbit : 0), p.z);
       const target = new THREE.Vector3(

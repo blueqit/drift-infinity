@@ -11,9 +11,10 @@
 - گاراژ با پیش‌نمایش زنده و قطعات (موتور، توربو، اسپویلر، کربن، رینگ و…)
 - دو حالت: آزاد و دریفت
 - شش حالت آب‌وهوا و چرخه‌ی طبیعی شب‌وروز
-- نیترو با شعله‌ی درخشان اگزوز (کلید N، دکمه‌ی لمسی «نیترو»، دکمه‌ی View دسته)
 - گرافیک تازه: آسفالت و خاکی واقعی‌تر، ترک سنگ‌ها، چاله‌های آب و بازتاب خودرو روی جاده‌ی خیس، غروب با سایه‌های نرم، مه کوهستان و پرتوهای خورشید
 - بسیار سبک‌تر روی گوشی و لپ‌تاپ: حالت «صرفه‌جویی باتری»، کیفیت خودکار سریع‌تر، تنظیم پیش‌فرض مناسب هر دستگاه
+- تصویر واضح‌تر: «فوق‌العاده» با وضوح کامل صفحه، کیفیت خودکار اول جلوه‌های سنگین را کم می‌کند و وضوح را آخر از همه؛ تنظیم «وضوح تصویر» و «کیفیت خودکار»
+- در منو بازی متوقف است (بدون رانندگی، ترافیک یا صدای موتور) و صفحه فقط یک‌بار کشیده می‌شود تا باتری مصرف نشود
 - منوی فارسی و انگلیسی
 
 ## نصب
@@ -38,9 +39,10 @@ An endless driving and drift game with real physics, live weather and a day/nigh
 - Garage with live preview and parts (engine, turbo, spoiler, carbon, rims…)
 - Two modes: Free and Drift
 - Six weather types and a natural day/night cycle
-- Nitro with a glowing exhaust flame (N key, touch «Nitro» button, gamepad View)
 - New graphics: more realistic asphalt and dirt, cracked rock, wet puddles that mirror the car, low sunset sun with soft shadows, mountain mist and sun rays
 - Much lighter on phones and laptops: Battery saver preset, faster auto quality, sensible defaults per device
+- Sharper image: Ultra renders at the screen's native resolution; Auto quality drops heavy effects first and resolution last; manual Resolution slider and Auto quality switch
+- The game is stopped in the menu (no driving, traffic or engine sound) and the screen is drawn once, to save battery
 - Persian and English menus
 
 ## Install

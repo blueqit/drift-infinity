@@ -7,7 +7,7 @@ export class Input {
     this.keys = new Set();
     this.edges = new Set();
     this.kb = { throttle: 0, brake: 0, steer: 0 };
-    this.touch = { active: false, steer: 0, throttle: 0, brake: 0, handbrake: 0, tilt: 0, horn: 0, nitro: 0 };
+    this.touch = { active: false, steer: 0, throttle: 0, brake: 0, handbrake: 0, tilt: 0, horn: 0 };
     this.touchEdges = new Set();
     this.padIndex = -1;
     this.padPrev = [];
@@ -65,7 +65,7 @@ export class Input {
   // Returns the merged control state for this frame.
   poll(dt, speed) {
     const c = this.settings.controls;
-    const out = { throttle: 0, brake: 0, steer: 0, handbrake: 0, clutch: 0, shiftUp: false, shiftDown: false, camera: false, reset: false, pause: false, lookBack: false, lights: false, indLeft: false, indRight: false, hazard: false, wipers: false, horn: false, photo: false, map: false, analogSteer: false, nitro: 0 };
+    const out = { throttle: 0, brake: 0, steer: 0, handbrake: 0, clutch: 0, shiftUp: false, shiftDown: false, camera: false, reset: false, pause: false, lookBack: false, lights: false, indLeft: false, indRight: false, hazard: false, wipers: false, horn: false, photo: false, map: false, analogSteer: false };
     if (!this.enabled) { this.edges.clear(); this.touchEdges.clear(); return out; }
     // ---- keyboard (digital -> smoothed analog) ----
     const kbT = this.down('throttle') ? 1 : 0, kbB = this.down('brake') ? 1 : 0;
@@ -83,7 +83,6 @@ export class Input {
     out.camera = this.pressed('camera'); out.reset = this.pressed('reset'); out.pause = this.pressed('pause'); out.lights = this.pressed('lights');
     for (const k of ['indLeft', 'indRight', 'hazard', 'wipers', 'photo', 'map']) out[k] = this.pressed(k);
     out.horn = this.down('horn');
-    out.nitro = this.down('nitro') ? 1 : 0;
 
     // ---- gamepad ----
     const gp = this.pad();
@@ -112,7 +111,6 @@ export class Input {
       out.pause = out.pause || pressed(9);
       out.lookBack = out.lookBack || b(10) > 0.5;
       out.horn = out.horn || b(11) > 0.5;
-      if (b(8) > 0.5) out.nitro = 1; // View / Select = nitro (hold)
       out.lights = out.lights || pressed(12);
       out.indLeft = out.indLeft || pressed(14);
       out.indRight = out.indRight || pressed(15);
@@ -141,7 +139,6 @@ export class Input {
       }
       for (const e of this.touchEdges) out[e] = true;
       if (T.horn) out.horn = true;
-      if (T.nitro) out.nitro = 1;
     }
     this.edges.clear();
     this.touchEdges.clear();

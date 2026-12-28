@@ -49,6 +49,7 @@ export class Traffic {
     m.used = true;
     return m;
   }
+  clearAll() { for (const c of this.cars) if (c.active) this.release(c); this.spawnT = 0; }
   release(c) {
     c.active = false;
     if (c.slot) { c.slot.used = false; c.slot.model.root.visible = false; c.slot = null; }

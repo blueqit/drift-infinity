@@ -505,8 +505,9 @@ export class Cockpit {
       // tall sequential lever on a raised base, hydraulic handbrake behind it
       this.shifter.position.set(0.12, top + 0.02, 0.05);
       add(rbox(0.08, 0.06, 0.1, 0.01), M.gloss, 0.12, top + 0.02, 0.05);
-      add(new THREE.CylinderGeometry(0.008, 0.01, 0.3, 8), M.metal, 0, 0.16, 0, 0, 0, 0, this.shifter);
-      add(cylZ(0.022, 0.022, 0.06, 12), M.accent, 0, 0.31, 0, 0.2, 0, 0, this.shifter);
+      // v5.1: shorter lever + smaller grip (the v5 knob covered the centre display)
+      add(new THREE.CylinderGeometry(0.008, 0.01, 0.2, 8), M.metal, 0, 0.11, 0, 0, 0, 0, this.shifter);
+      add(cylZ(0.016, 0.016, 0.05, 12), M.accent, 0, 0.215, 0, 0.2, 0, 0, this.shifter);
       this.hbLever.position.set(0.16, top + 0.02, -0.18);
       // v5: shorter hydraulic lever with a slim grip (the v4 knob reached dash height)
       add(new THREE.CylinderGeometry(0.008, 0.01, 0.24, 8), M.metal, 0, 0.12, 0, 0, 0, 0, this.hbLever);
@@ -572,6 +573,14 @@ export class Cockpit {
       add(rbox(0.02, 0.025, 0.12, 0.008), M.metal, s * (dx - 0.03), S.y + 0.27, S.z + 0.42);
       // window switches on the driver's arm rest
       if (s > 0) for (let k = 0; k < 2; k++) add(rbox(0.018, 0.008, 0.03, 0.004), M.gloss, s * (dx - 0.05), S.y + 0.27, S.z + 0.2 + k * 0.04);
+    }
+    // v5.1 supercar: inner window sill from the dash end back past the seat. The low
+    // dash ends short of the wide body, and from the driver's eye the painted outer
+    // shoulder showed as a blue edge at the dash corners; the sill (cockpit-only
+    // mesh, never drawn from outside) covers it like a real door top
+    if (this.id === 'supercar') for (const s of [1, -1]) {
+      const z1 = D.z + 0.34, z2 = S.z - 0.15, len = z1 - z2;
+      add(rbox(0.3, 0.05, len, 0.012), M.dash, s * (dx + 0.13), D.top + 0.012, (z1 + z2) / 2);
     }
     // A-pillar tweeters + defrost grille at the foot of the windscreen
     if (!truck) {
@@ -795,7 +804,7 @@ export class Cockpit {
     if (!this.mirrorPlane) return;
     if (enabled && !this.mirrorRT) {
       // half the v2 resolution, LDR target: it is a small mirror
-      this.mirrorRT = new THREE.WebGLRenderTarget(quality > 1 ? 320 : 256, quality > 1 ? 100 : 80);
+      this.mirrorRT = new THREE.WebGLRenderTarget(quality >= 1 ? 384 : 256, quality >= 1 ? 120 : 80); // v5.1: sharper at full render scale
       this.mirrorRT.texture.colorSpace = THREE.SRGBColorSpace;
       this.mirrorMat.map = this.mirrorRT.texture; this.mirrorMat.color.set(0xffffff); this.mirrorMat.needsUpdate = true;
       const uv = this.mirrorPlane.geometry.attributes.uv;
