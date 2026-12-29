@@ -359,6 +359,10 @@ class Game {
     this.wake();
     const g = this.settings.gfx;
     const r = this.renderer;
+    // v6.1: compile the shader programs the new settings need a few at a time first
+    // (shadows / post on = a new variant of every material: one big compile froze phones)
+    const tok = this._applyTok = (this._applyTok || 0) + 1;
+    if (this._tier !== undefined) { await this.warmPrograms(g); if (tok !== this._applyTok) return; }
     setShaderTier(g.shaderQ ?? 2);
     this.applyClearcoat();
     this.applyQualityToManagers();
@@ -405,6 +409,75 @@ class Game {
       for (const tx of Object.values(old)) if (tx && tx.dispose && !Object.values(this.texFactory.tex).includes(tx)) tx.dispose();
       this.wake();
     }
+  }
+  // v6.1: time-sliced warm-up for a settings change. Shadows / post on need a new
+  // variant of every material, and drivers (ANGLE-Metal on iPhone, SwiftShader here)
+  // build the pipeline at its first DRAW, not at compile. So each slice draws a few
+  // materials, once each, under the state the new settings will have (shadow map on;
+  // post: into a float target like post's scene target) into a 1-pixel viewport/target,
+  // adapting the count to ~12 ms. The frames in between still show the old settings.
+  async warmPrograms(g) {
+    const r = this.renderer, post = this.post;
+    const wantShadow = !!g.shadows && !r.shadowMap.enabled;
+    const wantPost = !!g.post && !post.enabled;
+    this.warmStats = { slices: 0, maxMs: 0, draws: 0 };
+    if (!wantShadow && !wantPost) return;
+    const tok = this._applyTok;
+    const garage = this.state === 'garage';
+    const scene = garage ? this.garage.scene : this.scene, cam = garage ? this.garage.camera : this.camera;
+    const L = 31, lights = [], objs = [], seen = new Set();
+    scene.traverse((o) => { if (o.isLight) lights.push(o); });
+    scene.traverseVisible((o) => {
+      if (!o.material || !(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.geometry) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      const key = ms.map((m) => m.uuid).join() + (o.isInstancedMesh ? 'i' : '') + Object.keys(o.geometry.attributes).sort().join();
+      if (!seen.has(key)) { seen.add(key); objs.push(o); }
+    });
+    const rt = wantPost ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: g.msaa || 0, depthBuffer: true }) : null;
+    const rtFs = wantPost ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }) : null;
+    const sun = this.sky.sun, sm = r.shadowMap;
+    // trees / props cast only once terrain shadows are on (harmless while the shadow map is off)
+    if (wantShadow && this.terrain && !garage) this.terrain.setShadows(true);
+    // allocate the shadow map at its final size now (a size change after the warm-up disposed it -> first-use cost again)
+    if (wantShadow) { const res = g.shadowRes || 2048; if (sun.shadow.mapSize.x !== res) { sun.shadow.mapSize.set(res, res); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
+    let i = 0, k = 3, fsDone = !wantPost, full = false;
+    while ((i < objs.length || !fsDone || !full) && tok === this._applyTok) {
+      const t0 = performance.now();
+      const chunk = objs.slice(i, i + k); i += chunk.length;
+      const st = { rt: r.getRenderTarget(), sh: sm.enabled, au: sm.autoUpdate, nu: sm.needsUpdate, cast: sun.castShadow, tm: r.toneMapping, mask: cam.layers.mask, ac: r.autoClear, sc: r.getScissorTest() };
+      const fc = chunk.map((o) => o.frustumCulled);
+      try {
+        // the shadow pass only sees this chunk too (it tests the camera's layers): warms the depth variants
+        if (wantShadow) { sm.enabled = true; sm.autoUpdate = true; sun.castShadow = true; }
+        if (wantPost) r.toneMapping = THREE.NoToneMapping;
+        for (const o of chunk) { o.layers.enable(L); o.frustumCulled = false; }
+        for (const l of lights) l.layers.enable(L);
+        cam.layers.set(L);
+        r.autoClear = false;
+        if (rt) r.setRenderTarget(rt); else { r.setRenderTarget(null); r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.setViewport(0, 0, 1, 1); }
+        if (chunk.length) { r.render(scene, cam); this.warmStats.draws += chunk.length; }
+        else if (!full) { cam.layers.mask = st.mask; r.render(scene, cam); if (wantShadow) r.render(scene, cam); full = true; } // last: a whole 1-px frame catches anything missed; twice with shadows (three's depth pass uses the PREVIOUS render's light state, so the shadowed depth variants appear only on the 2nd)
+        if (!fsDone && i >= objs.length && full) {
+          // post's own passes: downsample / upsample / blur / ssao into a float target, composite to the screen
+          for (const m of [post.downMat, post.upMat, post.blurMat, post.ssaoMat]) { post.quad.material = m; r.setRenderTarget(rtFs); r.render(post.fsScene, post.fsCam); }
+          post.quad.material = post.compMat; r.setRenderTarget(null); r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.setViewport(0, 0, 1, 1); r.render(post.fsScene, post.fsCam);
+          fsDone = true;
+        }
+      } catch (e) { i = objs.length; fsDone = true; full = true; } finally {
+        chunk.forEach((o, j) => { o.layers.disable(L); o.frustumCulled = fc[j]; });
+        for (const l of lights) l.layers.disable(L);
+        cam.layers.mask = st.mask;
+        sm.enabled = st.sh; sm.autoUpdate = st.au; sm.needsUpdate = st.nu; sun.castShadow = st.cast; r.toneMapping = st.tm; r.autoClear = st.ac;
+        r.setRenderTarget(st.rt); r.setScissorTest(st.sc);
+        const sz = r.getSize(new THREE.Vector2()); r.setViewport(0, 0, sz.x, sz.y); r.setScissor(0, 0, sz.x, sz.y);
+      }
+      const dt = performance.now() - t0;
+      this.warmStats.slices++; this.warmStats.maxMs = Math.max(this.warmStats.maxMs, dt);
+      k = Math.max(1, Math.min(24, Math.round(k * Math.min(2, 12 / Math.max(1, dt)))));
+      if (i < objs.length || !fsDone || !full) { this.wake(); await nextFrame(); }
+    }
+    if (rt) rt.dispose(); if (rtFs) rtFs.dispose();
+    sm.needsUpdate = true; // the warm passes left a partial shadow map
   }
   // v6: settings UI changes are applied once they settle (a slider fires on every step)
   queueGraphics() {

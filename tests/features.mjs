@@ -192,7 +192,8 @@ const glare = await p.evaluate(() => {
   g.cockpit.renderMirror(g.renderer, g.scene, g.car3d.root, []);
   g.renderer.render = r;
   g.cockpit.setMirror(g.settings.gfx.mirrors, 1);
-  const restored = g.car3d.exterior.every((o) => o.visible);
+  // v6: the ghost dash/seats and parked outside wipers stay hidden while inside (they covered the gauges)
+  const restored = g.car3d.exterior.every((o) => (o === g.car3d.ghost || o === g.car3d.extWipers) ? !o.visible : o.visible);
   const glass = g.car3d.shell.cabin.material[1].visible === false;
   g.rig.setMode('chase'); g.updateCameraVisibility(); g.updateVisuals(0.05, g.input.poll(0.05, 0), true);
   const beamsOutside = g.car3d.beamMeshes.some((b) => b.visible);
