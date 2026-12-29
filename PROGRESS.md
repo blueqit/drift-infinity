@@ -190,3 +190,9 @@
 - sw 891510b9abc8
 - suite on af824a4+: node ALL PASS; smoke, features (0 fails), e2e_drive, offline_vehicle, e2e_offline, v5_features PASS; garage_parts PASS alone (rebuild max 447 ms; 708 ms only under parallel load); devices 18/18 PASS (landscape/portrait/desktop x fa/en x ui/game/game2).
 - sightline FAIL truck (-12.25 deg, limit -13) from the v6 truck cluster raise -> truck cluster y 0.95 -> 0.94: -13.25 PASS; truck cockpit shot: gauges fully visible.
+- MERGED v6-wip -> main (ff) and PUSHED c73ad8b; LIVE sw.js = 2baaf0f850fe confirmed (blueqit.github.io/drift-infinity/sw.js).
+- PERF vs v5.1 (tests/perf5.mjs, alone, fullMs = frame + raster drain on swiftshader; v5.1 served from a git worktree at /workspace/work/v51 -> :8080/v51/):
+  phone Low chase 879 -> 866 ms (calls 91 -> 97), cockpit 1125 -> 1243 (+10%, calls 136 -> 160, tex 48 -> 59 MB)
+  phone Medium chase 2925 -> 2895, cockpit 3179 -> 3500 (+10%, calls 283 -> 408, tris 1.22M -> 1.66M)
+  desk Medium (1280x720) chase 3034 -> 2989, cockpit 3383 -> 3448 (+2%)
+  => open world unchanged; v6 cockpit detail costs ~10% on phones. Next: find the extra cockpit draws (door mirrors/new trims/vents not baked?) and trim.

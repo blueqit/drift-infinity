@@ -5,8 +5,8 @@ Written 2026-12-29 by the previous agent. Full engineering log: `PROGRESS.md` (s
 
 ## 1. Repos and branches
 - **blueqit/drift-infinity** — the main 3D game (this repo). Plain static Three.js PWA, no build step.
-  - `main` = LIVE at https://blueqit.github.io/drift-infinity/ — commit `29a8e3e` (v6), service worker version `9d76daec1d99`. Pushing to `main` deploys via `.github/workflows/pages.yml` (tests/ and tools/ are excluded from the site).
-  - `v6-wip` = this branch: everything on main PLUS unpushed, partly unverified work (see §4). Merge into main only after the tests in §5 pass.
+  - `main` = LIVE at https://blueqit.github.io/drift-infinity/ — v6.1 (2026-12-30, session 17), service worker version `2baaf0f850fe` (confirmed live). Previous: `29a8e3e` (v6, sw `9d76daec1d99`). Pushing to `main` deploys via `.github/workflows/pages.yml` (tests/ and tools/ are excluded from the site).
+  - `v6-wip` = work branch; as of session 17 it equals main (all §4 work verified and shipped). Keep using it for work in progress, merge to main after tests.
 - **blueqit/drift-infinity-pixel** — pixel-art variant. FINISHED. Owner said: do not work on it.
 - Commit author used so far: `blueqit <364551938+blueqit@users.noreply.github.com>`.
 
@@ -25,7 +25,7 @@ Written 2026-12-29 by the previous agent. Full engineering log: `PROGRESS.md` (s
 - Freeze fix: graphics changes debounced 320 ms, materials recompiled only on shader-tier change (compileAsync only if KHR_parallel_shader_compile exists).
 - Touch analogue gas/brake sliders (default) or pedals.
 
-## 4. Unfinished work on `v6-wip` (not live)
+## 4. (DONE in session 17, shipped as v6.1) formerly unfinished work on `v6-wip`
 Tested on a snapshot (smoke, e2e_offline, garage_still, all devices phases PASS) but the LAST edits to `js/camera.js`, `js/main.js`, `js/render/cockpit.js`, `js/render/vehicles.js` were made after that snapshot and are NOT yet tested:
 1. **Live bug fix:** on Medium+ (cabin mirror on) a dark ghost-dash box covered the gauges in cockpit view — `setExteriorVisible` in vehicles.js now keeps ghost/exterior-wiper parts hidden while inside. IMPORTANT, ship this.
 2. Exhaust customise camera moved to the right-rear (lift posts blocked it); truck aims at its stacks.
@@ -33,7 +33,7 @@ Tested on a snapshot (smoke, e2e_offline, garage_still, all devices phases PASS)
 4. Cockpit detail pass: door stitching as thin dashed thread (was a bright blue bar), upper door trim + padded door top, rebuilt vents (round chrome on muscle), fine wood grain, leather/dash micro-grain, shorter rally lever, truck gauge hood shallower + look-down, steering wheel switch pads, finer gauge ticks, door mirrors show the road (not truck yet), less sky reflection on cabin materials.
 5. Cockpit camera looks lower on wide phones so gauges clear the bottom HUD bar.
 
-## 5. Next steps (in order)
+## 5. Next steps — 1-4 DONE in session 17 (see PROGRESS.md s17); 5 still open, plus: cockpit view is ~10% heavier than v5.1 on phones (extra draw calls/tris from the v6 cockpit detail) -> trim/bake
 1. Set up env (§6). Run all tests on `v6-wip`; view cockpit shots of all 5 cars (clear day, rain, night, snow, sunset) at 844x390 Low fa and desktop. Check: gauges visible, no blue/pale strip on doors, wipers sweep on the glass with streaks, bonnet straight.
 2. Fix what fails → `node tools/build-sw.mjs` → merge into `main` → push → confirm live `sw.js` shows the new version.
 3. Measure longest main-thread block when changing preset/shadows/resolution on a phone viewport; target < 150 ms.
