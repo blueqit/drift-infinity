@@ -23,6 +23,7 @@ import { Smoke, SkidMarks, Sparks } from './render/effects.js';
 import { Grass } from './render/grass.js';
 import { WeatherFx } from './render/weatherFx.js';
 import { Post } from './render/post.js';
+import { Garage } from './render/garage.js';
 import { CameraRig } from './camera.js';
 import { Input } from './input.js';
 import { AudioSys } from './audio.js';
@@ -48,6 +49,7 @@ class Game {
     this.tune = loadTune(this.settings.vehicle);
     this.best = loadBest();
     this.state = 'loading';
+    this.frameCount = 0;
     this.mode = 'free';
     this.canvas = document.getElementById('game');
     this.errors = [];
@@ -101,6 +103,7 @@ class Game {
     this.impostors = new TreeImpostors(renderer, this.vegShared.treeGeos, this.propMats, this.impCell);
     this.sky = new Sky(renderer, this.scene);
     this.rig = new CameraRig(this.camera, null, this.canvas);
+    this.garage = new Garage(renderer, this.garageQuality());
     this.makeCar(this.settings.vehicle);
     this.smoke = new Smoke(this.scene, 500);
     this.sparks = new Sparks(this.scene, 320);
@@ -110,7 +113,7 @@ class Game {
     this.grass = new Grass(renderer, this.scene);
     this.wfx = new WeatherFx(this.scene);
     this.drift = new DriftScore();
-    this.hour = s.timeOfDay === 'cycle' ? 16.8 : TOD_PRESETS[s.timeOfDay] ?? 17.3;
+    this.hour = TOD_PRESETS[s.timeOfDay] ?? 12.5;
     this.lightsOn = false;
     this.fpsAvg = 60;
     this.markers = [];
@@ -134,7 +137,7 @@ class Game {
     this.applyTimeOfDay(true);
     this.applyWeather(true);
     this.cockpit.redraw(s.lang, s.units);
-    this.toMenu();
+    this.toGarage();
     this.setProgress(1, t('ready'));
     this.ui.hide('loading');
     this.last = performance.now();
@@ -186,7 +189,7 @@ class Game {
   async newWorld(seed) {
     await this.buildWorld(seed, false);
     this.applyWeather(true);
-    this.toMenu();
+    this.toGarage();
   }
 
   addStartGate() { this.addGate(SPAWN_F + 6, 'شروع · START', 0x2f7bff, 'start'); }
@@ -229,13 +232,13 @@ class Game {
   // rebuilds only the exterior (fast) and the cockpit is rebuilt on leaving
   makeCar(id, deferCockpit = false) {
     if (this.car3d) {
-      this.scene.remove(this.car3d.root);
+      if (this.car3d.root.parent) this.car3d.root.parent.remove(this.car3d.root);
       if (!(deferCockpit && this.cockpit)) this.cockpit.dispose();
       this.car3d.dispose();
     }
-    this.car3d = new VehicleModel(id, this.tune.paint, { parts: this.tune.parts });
+    this.car3d = new VehicleModel(id, this.tune.paint, { parts: this.tune.parts, caliper: this.tune.caliper, livColor: this.tune.livColor });
     this.applyClearcoat();
-    this.scene.add(this.car3d.root);
+    if (this.state === 'garage' || this.state === 'loading') this.garage.setCar(this.car3d); else this.scene.add(this.car3d.root);
     if (deferCockpit && this.cockpit) { this.cockpitStale = true; this.audio.setProfile(this.car3d.id, this.car3d.p.engineProfile); return; }
     this.buildCockpit();
   }
@@ -261,26 +264,37 @@ class Game {
   rebuildCar() {
     this.wake();
     const t0 = performance.now();
+    const bay = this.car3d.bay && this.car3d.bay.target > 0;
     this.makeCar(this.car3d.id, this.state === 'garage');
     this.updateCameraVisibility();
-    if (this.state === 'garage') { this.cockpit.root.visible = false; this.car3d.setInteriorMode(false); }
-    this.precompile();
+    if (this.state === 'garage') {
+      this.cockpit.root.visible = false; this.car3d.setInteriorMode(false);
+      if (bay) { this.car3d.engineView(true); if (this.car3d.bay) { this.car3d.bay.t = 1; this.car3d.bay.update(0); } }
+      this.precompileGarage();
+    } else this.precompile();
     this.lastRebuildMs = performance.now() - t0;
   }
   carScale() { const sz = this.car3d && this.car3d.p.size; return sz ? Math.max(1, Math.max(sz.len / 4.6, sz.height / 1.6)) : 1; }
-  switchVehicle(id) {
+  switchVehicle(id, dir = 1) {
     if (id === this.car3d.id) return;
     this.settings.vehicle = id; this.saveSettings();
     this.tune = loadTune(id);
     const v = this.vehicle;
     const f = v.wheels[0].hint;
-    this.makeCar(id);
+    this.makeCar(id, this.state === 'garage');
     v.setTune(this.tune);
     this.placeCar(Math.max(2, f));
     this.updateCameraVisibility();
-    if (this.rig.mode === 'orbit') this.rig.orbit.dist = (this.state === 'garage' ? 6.2 : 7.2) * this.carScale();
-    this._gv = null;
-    this.precompile();
+    if (this.state === 'garage') { this.garage.swing(dir); this.garage.focus(this.garageFocus || 'home'); this.precompileGarage(); if (this.ui.refreshGarage) this.ui.refreshGarage(); } else this.precompile();
+    this.wake();
+  }
+  // garage: compile the garage scene's programs (new car, opened engine bay)
+  precompileGarage() {
+    try { this.renderer.compile(this.garage.scene, this.garage.camera); } catch (e) { /* ignore */ }
+  }
+  garageQuality() {
+    const g = this.settings.gfx;
+    return { shadows: !!g.shadows, mirrorScale: (g.shaderQ ?? 2) >= 2 ? 0.5 : 0.36 };
   }
   // compile every shader the frame can need now (cockpit, beams, traffic) so the
   // first time something appears does not stall a frame
@@ -372,21 +386,43 @@ class Game {
     this.dynScale = 1;
     this._aqGrass = undefined;
     if (this.aq && this.aq.level) this.applyAdaptive();
-    this.scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
+    // v6: only a shader-tier change needs new programs (it used to flag every
+    // material on every settings change -> a full recompile = the phone freeze).
+    // The new programs are compiled in the background (parallel compile) first.
+    const tier = g.shaderQ ?? 2;
+    if (this._tier !== undefined && this._tier !== tier) {
+      this.scene.traverse((o) => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) if (m.customProgramCacheKey && m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey) m.needsUpdate = true; } });
+      this.compileBackground();
+    }
+    this._tier = tier;
+    if (this.garage) { this.garage.setQuality(this.garageQuality()); }
     this.resize();
-    // texture resolution follows the preset (regenerated on the GPU)
+    // texture resolution follows the preset (regenerated on the GPU, time-sliced over frames)
     if (((g.texSize || 1024) !== this.texSize || (g.photoTex ?? 512) !== this.photoTex) && this.texFactory) {
       this.texSize = g.texSize || 1024; this.photoTex = g.photoTex ?? 512;
       const old = { ...this.texFactory.tex };
-      setTextures(await this.texFactory.build(this.texSize, null, { photo: this.photoTex }));
+      setTextures(await this.texFactory.build(this.texSize, async () => { await nextFrame(); }, { photo: this.photoTex }));
       for (const tx of Object.values(old)) if (tx && tx.dispose && !Object.values(this.texFactory.tex).includes(tx)) tx.dispose();
+      this.wake();
     }
+  }
+  // v6: settings UI changes are applied once they settle (a slider fires on every step)
+  queueGraphics() {
+    clearTimeout(this._gfxT);
+    this._gfxT = setTimeout(() => { this.applyGraphics(); }, 320);
+  }
+  compileBackground() {
+    const r = this.renderer;
+    const scene = this.state === 'garage' ? this.garage.scene : this.scene, cam = this.state === 'garage' ? this.garage.camera : this.camera;
+    // without KHR_parallel_shader_compile compileAsync is a blocking compile plus a
+    // console warning: then the programs simply compile on the next drawn frame
+    try { if (r.compileAsync && r.extensions.has('KHR_parallel_shader_compile')) r.compileAsync(scene, cam).then(() => this.wake()).catch(() => {}); else this.wake(); } catch (e) { /* ignore */ }
   }
   // Picking a time of day glides the clock forward to it over a few seconds
   // (sun, sky, light and fog follow continuously) instead of jumping there.
   applyTimeOfDay(instant = false) {
     const tod = this.settings.timeOfDay;
-    if (tod !== 'cycle') { this.hourTarget = TOD_PRESETS[tod]; if (instant || this.state !== 'playing') this.hour = this.hourTarget; } else this.hourTarget = null;
+    this.hourTarget = TOD_PRESETS[tod] ?? TOD_PRESETS.day; if (instant || this.state !== 'playing') this.hour = this.hourTarget;
     this.wake();
   }
   // a chosen weather builds up / clears gradually (instant only at load)
@@ -430,31 +466,43 @@ class Game {
   }
 
   // ---------- modes ----------
-  toMenu() {
-    this.state = 'menu';
+  // v6: the garage is the home screen. Nothing of the open world runs or is
+  // drawn here: the car sits on the garage turntable and only the small garage
+  // scene renders (and sleeps once still).
+  toGarage() {
+    this.state = 'garage';
     this.mode = 'demo';
-    this.ui.hide('pause'); this.ui.hide('results'); this.ui.hide('garage'); this.ui.hide('photo');
+    for (const id of ['pause', 'results', 'photo', 'startSheet']) this.ui.hide(id);
     this.ui.setHudVisible(false);
-    this.ui.show('menu');
-    // v5.1: the menu is a still picture: the car is parked at the start, nothing
-    // drives, no physics / traffic / time / weather run, and the render loop
-    // sleeps once the frame is drawn (see stillCheck)
     this.parkCar();
     if (this.traffic) this.traffic.clearAll();
-    this.rig.setMode('orbit');
-    this.rig.orbit.dist = 7.2 * this.carScale(); this.rig.orbit.pitch = 0.12; this.rig.orbit.auto = false; this.rig.orbit.noAuto = true;
-    { const fz = this.vehicle.axis(2); this.rig.orbit.yaw = Math.atan2(fz[0], fz[2]) + 0.62; this.rig.orbit.dist *= 1.08; } // front three-quarter, clear of the menu buttons
+    if (this.camera.view && this.camera.view.enabled) this.camera.clearViewOffset();
+    this.garage.setCar(this.car3d);
     this.car3d.setInteriorMode(false);
     this.cockpit.root.visible = false;
     this.input.enabled = true;
     this.audio.horn(false); this.audio.scrape(0, true);
     this.sys.ind = 0; this.sys.hazard = false;
-    this.ui.refreshBest();
     this.audio.update(this.vehicle, 0, false, false);
+    this.audio.garage && this.audio.garage(true);
+    this.garageFocus = 'home';
+    this.garage.focus('home'); this.garage.snap();
+    this.ui.showGarage();
+    this.precompileGarage();
     this.wake();
   }
+  // leaving the garage for the road: the car goes back into the world
+  leaveGarage() {
+    if (this.car3d.root.parent === this.scene) return;
+    if (this.car3d.bay) { this.car3d.engineView(false); this.car3d.bay.t = 0; this.car3d.bay.update(0); this.car3d.bay.show(false); }
+    this.garage.setCar(null);
+    this.scene.add(this.car3d.root);
+    this.ui.hideGarage();
+    this.audio.garage && this.audio.garage(false);
+    this.ensureCockpit();
+  }
   // a parked car at the start line: placed, then settled on its springs with
-  // physics only (no rendering), so the still menu frame shows it resting
+  // physics only (no rendering)
   parkCar() {
     this.placeCar(SPAWN_F);
     const v = this.vehicle;
@@ -462,12 +510,29 @@ class Game {
     this.prev = { pos: v.pos.slice(), q: v.q.slice() };
     this.alpha = 1; this.acc = 0;
   }
+  // start sheet -> road: weather, time, traffic, road layout, mode
+  startGame(opts = {}) {
+    const s = this.settings;
+    for (const k of ['weather', 'timeOfDay', 'traffic', 'road']) if (opts[k]) s[k] = opts[k];
+    const mode = opts.mode === 'drift' ? 'drift' : 'free';
+    s.lastMode = mode;
+    this.saveSettings();
+    // weather / time apply at once while still in the garage state (nothing glides there)
+    this.applyWeather(true);
+    this.applyTimeOfDay(true);
+    U.uOneWay.value = s.road === 'oneway' ? 1 : 0;
+    // the sky has not been updated in the garage: bring its light state to the chosen time now
+    try { this.sky.update(this.hour, this.camera, this.car3d.root.position, this.fogTint || [0.7, 0.75, 0.8], 0, this.baseH ?? this.vehicle.pos[1] - 8, 0.016, this.weather); this.sky.envT = 0; } catch (e) { /* first frame does it */ }
+    if (this.traffic) { this.traffic.oneWay = s.road === 'oneway'; this.traffic.setLevel(s.traffic); }
+    this.startMode(mode);
+    this.precompile();
+  }
   startMode(mode) {
     if (mode !== 'drift') mode = 'free';
+    if (this.state === 'garage') this.leaveGarage();
     this._recShown = false;
     this.mode = mode;
     this.state = 'playing';
-    this.ui.hide('menu');
     this.ui.setHudVisible(true);
     this.ui.updateTouchLayout();
     this.drift.reset();
@@ -497,42 +562,18 @@ class Game {
     this.ui.show('pause');
   }
   resume() { this.ui.hide('pause'); this.state = 'playing'; this.wake(); this.last = performance.now(); }
-  openGarage() {
-    this.garageFrom = this.state;
-    this.state = 'garage';
-    this.ui.hide('menu');
-    this.rig.setMode('orbit');
-    // v5: open on the front three-quarter view (yaw from the car's heading); slow auto-orbit starts after ~10 s idle
-    const fz = this.vehicle.axis(2);
-    this.rig.orbit.yaw = Math.atan2(fz[0], fz[2]) + 0.7;
-    this.rig.orbit.dist = 6.2 * this.carScale(); this.rig.orbit.pitch = 0.12; this.rig.orbit.auto = false; this.rig.orbit.noAuto = true; this.rig.orbit.idle = 0;
-    this.wake();
-    this.cockpit.root.visible = false; this.car3d.setInteriorMode(false);
-    this._gv = null; this.frameGarageView();
-  }
-  // live preview: shift the projection so the car sits in the middle of the
-  // part of the screen the garage panel leaves free, and back off a little
-  frameGarageView() {
-    const panel = document.querySelector('#garage .side-panel');
-    const W = innerWidth, H = innerHeight;
-    const r = panel ? panel.getBoundingClientRect() : null;
-    const pw = r && r.width < W * 0.98 ? r.width : 0;
-    const left = r && r.left < W / 2; // RTL: panel on the left
-    const key = W + 'x' + H + ':' + pw + ':' + left;
-    if (key === this._gv) return;
-    this._gv = key;
-    const xc = left ? pw + (W - pw) / 2 : (W - pw) / 2;
-    this.garageShift = pw > 0 ? (W / 2 - xc) / W : 0; // applied (with a glide) by the view framing in updateVisuals
-    this.rig.orbit.dist = 6.2 * this.carScale() * clamp((0.62 * W) / Math.max(1, W - pw), 1, 1.6);
-  }
-  closeGarage() {
-    this.garageShift = 0; this._gv = null; this.rig.orbit.noAuto = false;
-    this.wake();
-    this.ensureCockpit(); this.precompile();
-    if (this.garageFrom === 'paused' || this.garageFrom === 'playing') {
-      this.state = 'paused'; this.ui.show('pause');
-      this.rig.setMode(this.settings.camera); this.updateCameraVisibility();
-    } else this.toMenu();
+  // garage frame: the garage scene only (no world, physics, traffic or sky)
+  garageFrame(dt) {
+    const busy = this.garage.update(dt);
+    this._garageBusy = busy;
+    const fd = U.uFogDensity.value, mi = U.uMist.value, wt = U.uWet.value;
+    U.uFogDensity.value = 0; U.uMist.value = 0; U.uWet.value = 0;
+    const sh = this.renderer.shadowMap.autoUpdate;
+    this.renderer.shadowMap.autoUpdate = true;
+    this.garage.render(this.post, 1.0);
+    this.renderer.shadowMap.autoUpdate = sh;
+    U.uFogDensity.value = fd; U.uMist.value = mi; U.uWet.value = wt;
+    if (this.captureNext) { this.captureNext = false; this.savePhoto(); }
   }
   enterPhoto() {
     if (this.state !== 'playing' && this.state !== 'paused') return;
@@ -587,10 +628,10 @@ class Game {
       if (this._fpsT >= 0.5) { this.fpsAvg = this._fpsN / this._fpsT; this._fpsN = 0; this._fpsT = 0; }
     }
     this.frameMs = (this.frameMs || 0) * 0.9 + 0.1 * Math.min(dt, 1) * 1000;
-    if (this.state === 'garage' && (this._gvT = (this._gvT || 0) + dt) > 0.25) { this._gvT = 0; this.frameGarageView(); }
     dt = Math.min(dt, 0.1);
     this.frameCount = (this.frameCount || 0) + 1;
     this.renderer.info.reset();
+    if (this.state === 'garage') { this.input.poll(dt, 0); this.garageFrame(dt); this.stillCheck(); return; }
     const ctl = this.input.poll(dt, this.vehicle.speed);
     this.handleGlobalInput(ctl);
     // v5.1: only a running game simulates (menu / pause / garage are still scenes)
@@ -599,7 +640,7 @@ class Game {
     this.updateCarSystems(dt, ctl);
     this.updateVisuals(dt, ctl, running);
     this.adaptiveQuality(dt);
-    if (this.state === 'menu' || this.state === 'garage' || this.state === 'paused') this.stillCheck();
+    if (this.state === 'paused') this.stillCheck();
     else if (this._still) this._still.n = 0;
   }
 
@@ -609,12 +650,14 @@ class Game {
   // action wakes it (wake()); the garage renders while the car is orbited.
   stillCheck() {
     const S = this._still || (this._still = { n: 0, m: new Float64Array(32) });
-    const a = this.camera.matrixWorld.elements, b = this.camera.projectionMatrix.elements;
+    const cam = this.state === 'garage' ? this.garage.camera : this.camera;
+    const a = cam.matrixWorld.elements, b = cam.projectionMatrix.elements;
     let moved = false;
     for (let i = 0; i < 16; i++) { if (Math.abs(a[i] - S.m[i]) > 1e-5 || Math.abs(b[i] - S.m[16 + i]) > 1e-6) moved = true; S.m[i] = a[i]; S.m[16 + i] = b[i]; }
-    const tShift = this.state === 'menu' ? (document.documentElement.dir === 'rtl' ? 1 : -1) * 0.2 : this.state === 'garage' ? (this.garageShift || 0) : this.viewShift || 0;
-    const busy = moved || Math.abs((this.viewShift || 0) - tShift) > 0.002 || (this.hourTarget != null && this.hour !== this.hourTarget)
-      || (this.terrain && this.terrain.queue && (this.terrain.queue.length || this.terrain.active)) || this.captureNext;
+    let busy = moved || this.captureNext;
+    if (this.state === 'garage') busy = busy || this._garageBusy;
+    else busy = busy || Math.abs(this.viewShift || 0) > 0.002 || (this.hourTarget != null && this.hour !== this.hourTarget)
+      || (this.terrain && this.terrain.queue && (this.terrain.queue.length || this.terrain.active));
     S.n = busy ? 0 : S.n + 1;
     if (S.n > 12 && !this.noSleep) this.sleep();
   }
@@ -696,12 +739,12 @@ class Game {
     return a.night > 0.25 || a.day < 0.35 || (w && (w.fogAmt > 0.45 || w.rainAmt > 0.35 || w.p.storm > 0.4));
   }
   lightsMode() {
-    if (this.state === 'menu') return this.autoLights() ? 1 : 0;
+    if (this.state === 'garage') return 0;
     return this.sys.lights ?? (this.autoLights() ? 1 : 0);
   }
   wiperMode() {
     const m = this.sys.wipers, w = this.weather;
-    if (this.state === 'menu') return 'off';
+    if (this.state === 'garage') return 'off';
     if (m !== 'auto') return m;
     const wet = w.rainAmt + w.snowAmt * 0.6;
     return wet > 0.55 ? 'fast' : wet > 0.04 ? 'slow' : 'off';
@@ -736,7 +779,7 @@ class Game {
   simulate(dt, ctl) {
     const v = this.vehicle, s = this.settings;
     let inp, opts;
-    if (this.state === 'menu' || this.autopilot) {
+    if (this.autopilot) {
       inp = this.ai.control(v, dt);
       opts = { auto: true, abs: true, tcs: false, esc: false, autoClutch: true };
       if (this.ai.wantReset) { this.resetCarOnRoad(); this.ai.stuck = 0; }
@@ -826,7 +869,7 @@ class Game {
     for (const c of scr) {
       const lvl = clamp((c.slide - 1.5) / 18, 0, 1);
       if (c.kind === 'rail' || c.kind === 'ground') metal = Math.max(metal, lvl); else rub = Math.max(rub, lvl);
-      if (this.state !== 'playing' && this.state !== 'menu') continue;
+      if (this.state !== 'playing') continue;
       if (c.kind === 'rail' || (c.kind === 'ground' && c.slide > 6)) {
         const rate = (c.kind === 'rail' ? 420 : 160) * clamp((c.slide - 2) / 14, 0, 1.4) / n;
         const cnt = Math.floor(rate * dt + Math.random());
@@ -871,7 +914,7 @@ class Game {
 
   updateVisuals(dt, ctl, running) {
     const v = this.vehicle, s = this.settings, W = this.weather;
-    if (s.timeOfDay === 'cycle') { if (running) this.hour = (this.hour + dt * (24 / ((s.cycleMinutes || 24) * 60))) % 24; } else if (this.hourTarget != null && this.hour !== this.hourTarget) {
+    if (this.hourTarget != null && this.hour !== this.hourTarget) {
       // forward through the day toward the chosen time, eased, at most ~5 s
       let d = (this.hourTarget - this.hour + 24) % 24;
       if (d > 23.98) d = 0;
@@ -892,14 +935,14 @@ class Game {
     U.uHeadlights.value = lm > 0 ? (lm === 2 ? 1.3 : 1) : 0;
     const wheels = this._wst || (this._wst = [{}, {}, {}, {}]);
     for (let i = 0; i < 4; i++) { const w = v.wheels[i], o = wheels[i]; o.y = v.p.mounts[i][1] - (v.p.restLength - (w.contact ? Math.min(w.comp, v.p.maxTravel) : 0)); o.steer = w.steer; o.angle = w.angle; }
-    const brake = this.state === 'menu' ? 0 : (this.lastInput ? this.lastInput.brake : ctl.brake) + ctl.handbrake * 0.5;
+    const brake = (this.lastInput ? this.lastInput.brake : ctl.brake) + ctl.handbrake * 0.5;
     const cs = this._cs || (this._cs = { quat: [1, 0, 0, 0] });
     cs.pos = pos; cs.quat[0] = q0.w; cs.quat[1] = q0.x; cs.quat[2] = q0.y; cs.quat[3] = q0.z; cs.wheels = wheels; cs.steer = v.steerAngle; cs.brake = brake; cs.reverse = v.gear < 0;
     cs.lights = lm; cs.indL = this.sys.indL; cs.indR = this.sys.indR; cs.night = night; cs.haze = W.fogAmt * 0.8 + W.rainAmt * 0.6 + W.snowAmt * 0.6;
     this.car3d.update(cs, dt);
     this.car3d.enableBeams(this.scene, lm);
     this.car3d.root.updateMatrixWorld();
-    this.rig.update(dt, this.car3d.root, v, { lookBack: ctl.lookBack && this.state === 'playing' });
+    this.rig.update(dt, this.car3d.root, v, { lookBack: ctl.lookBack && this.state === 'playing', still: this.state === 'paused' });
     // biome / environment
     const f = v.wheels[0].hint;
     const biome = this.world.biomeAtRoad(f);
@@ -937,11 +980,12 @@ class Game {
         weather: t('wx_' + W.state),
       }, night);
       this.cockpit.rainU.uLightW.value = 0.25 + 0.75 * (1 - night) * (1 - W.p.storm * 0.5) + lm * 0.15 * night;
+      { const h = this.sky.hemi, k = Math.min(1.4, h.intensity * 0.9); this.cockpit.rainU.uSkyW.value.copy(h.color).multiplyScalar(k); this.cockpit.rainU.uGroundW.value.copy(h.groundColor).multiplyScalar(k * 0.6); }
     }
     // the drop layer only costs fill-rate when there is water on the glass
     this.cockpit.rainMesh.visible = this.cockpit.root.visible && this.cockpit.rainU.uRainW.value > 0.004;
     // world streaming
-    const budget = this.state === 'playing' ? 4 : 6; // still scenes finish streaming sooner, then sleep
+    const budget = this.state === 'playing' ? 4 : 16; // still scenes (pause) finish streaming fast, then sleep
     const fw = v.axis(2);
     this.terrain.update(pos[0], pos[2], budget, false, fw[0], fw[2]);
     this.roads.update(pos[0], pos[2], f, 2.5);
@@ -976,7 +1020,7 @@ class Game {
       if (s.showMap && this.mapT <= 0) { this.mapT = 0.08; this.ui.drawMinimap(this.world, v, f); }
     }
     // menu framing
-    const shift = this.state === 'menu' ? (document.documentElement.dir === 'rtl' ? 1 : -1) * 0.2 : this.state === 'garage' ? (this.garageShift || 0) : 0;
+    const shift = 0;
     this.viewShift = lerp(this.viewShift || 0, shift, 1 - Math.exp(-dt * 4));
     if (Math.abs(this.viewShift) > 0.002) {
       const Wd = innerWidth, H = innerHeight;
@@ -992,7 +1036,7 @@ class Game {
     }
     // v5: planar reflection of the player car on the wet road (High+): car-only layer,
     // quarter-ish resolution (soft for free), every 2nd frame, composited in the road shader
-    this.renderCarReflection(s.gfx.carReflect && !(this.aqCut && this.aqCut.fx) && U.uWet.value > 0.06 && this.rig.mode !== 'cockpit' && (this.state === 'playing' || this.state === 'menu' || this.state === 'photo'));
+    this.renderCarReflection(s.gfx.carReflect && !(this.aqCut && this.aqCut.fx) && U.uWet.value > 0.06 && this.rig.mode !== 'cockpit' && (this.state === 'playing' || this.state === 'photo'));
     // v5: in the dark the shadow pass is refreshed only every 20th frame (moonlight shadows are faint)
     if (s.gfx.shadows) { const sr = this.aqCut && this.aqCut.shadowRate || 1; this.renderer.shadowMap.autoUpdate = (this.sky.sun.intensity > 0.35 && (this.frameCount % sr) === 0) || (this.frameCount % 20) === 0; }
     // render
@@ -1247,7 +1291,7 @@ class Game {
     for (let i = 0; i < n; i++) {
       const ctl = this.input.poll(step, this.vehicle.speed);
       this.handleGlobalInput(ctl);
-      if (this.state !== 'playing' && this.state !== 'menu') break;
+      if (this.state !== 'playing') break;
       this.simulate(step, ctl);
       this.updateCarSystems(step, ctl);
       const p = this.vehicle.pos;

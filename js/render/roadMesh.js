@@ -128,7 +128,7 @@ export class RoadManager {
       tex: true,
       vertexPars: 'attribute vec2 aRd; attribute vec2 aKerb; attribute float aDirt; varying vec2 vRd; varying vec2 vKerb; varying float vDirt;',
       vertexMain: 'vRd = aRd; vKerb = aKerb; vDirt = aDirt;',
-      fragPars: 'varying vec2 vRd; varying vec2 vKerb; varying float vDirt; uniform sampler2D tCarRefl; uniform float uCarRefl; uniform vec2 uResInv;\n' + BUMP_GLSL,
+      fragPars: 'varying vec2 vRd; varying vec2 vKerb; varying float vDirt; uniform sampler2D tCarRefl; uniform float uCarRefl; uniform vec2 uResInv; uniform float uOneWay;\n' + BUMP_GLSL,
       colorFrag: /* glsl */ `
         float u = vRd.x, s = vRd.y, au = abs(u);
         vec2 p = vec2(u, s);
@@ -157,8 +157,15 @@ export class RoadManager {
         // grain's light/dark speckle read as glitter on a wet road); local mean from a far mip
         if (uWet > 0.01) { vec3 aMean = texture2D(tAsphalt, p * 0.34, 7.0).rgb; aMean *= aMean * 1.15 * (0.92 + 0.16 * n); asph = mix(asph, aMean, 0.55 * uWet); }
         asph += vec3(0.012) * smoothstep(0.9, 0.0, abs(au - 2.8)) * (1.0 - wear);
-        float dash = step(fract(s / 12.0), 0.5);
+        float dash = uOneWay > 0.5 ? step(fract(s / 9.0), 0.34) : step(fract(s / 12.0), 0.5);
         float centre = (1.0 - smoothstep(0.07, 0.1, au)) * dash;
+        if (uOneWay > 0.5) {
+          // white lane arrows every 60 m, both lanes pointing along the road
+          float ax = au - ${H} * 0.5, al = mod(s, 60.0) - 30.0;
+          float shaft = step(abs(ax), 0.12) * step(-2.6, al) * step(al, 0.4);
+          float head = step(0.4, al) * step(al, 2.2) * step(abs(ax), (2.2 - al) * 0.42);
+          centre = max(centre, max(shaft, head));
+        }
         float edgeL = 1.0 - smoothstep(0.07, 0.1, abs(au - (${H} - 0.35)));
         float paintA = max(centre, edgeL) * (0.65 + 0.35 * mix(1.0, smoothstep(0.2, 0.6, vnoise(p * vec2(6.0, 0.8))), aaHi)) * (1.0 - dirtK);
         vec3 col = mix(asph, vec3(0.8, 0.8, 0.76), paintA);

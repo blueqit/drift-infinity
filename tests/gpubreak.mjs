@@ -8,7 +8,7 @@ const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, deviceSc
 const p = await ctx.newPage();
 await p.addInitScript((preset) => { localStorage.setItem('driftinf.install.v1', 'dismissed'); if (preset !== 'phone') localStorage.setItem('driftinf.settings.v1', JSON.stringify({ v: 4, preset, autoQuality: false, lang: 'en', seed: 4242, timeOfDay: 'day', weather: 'clear', traffic: 'low' })); }, preset);
 await p.goto(`http://localhost:8080/${app}/`);
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 300000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage' && window.__game.frameCount > 2, null, { timeout: 300000, polling: 500 });
 const r = await p.evaluate(async (cam) => {
   const g = window.__game;
   g.settings.seed = 4242; g.startMode('free'); g.debugTeleport(0, 300, 14);

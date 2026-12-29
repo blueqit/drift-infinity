@@ -15,7 +15,7 @@ await p.addInitScript(() => {
   localStorage.setItem('driftinf.install.v1', 'dismissed');
 });
 await p.goto('http://localhost:8080/drift-infinity/');
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu', null, { timeout: 300000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage', null, { timeout: 300000, polling: 500 });
 await p.mouse.click(5, 5); // unlock audio (user gesture)
 
 // ---------------------------------------------------------------- sparks

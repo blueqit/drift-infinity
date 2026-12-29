@@ -27,7 +27,7 @@ for (const preset of presets) {
     localStorage.setItem('driftinf.install.v1', 'dismissed');
   }, [preset, app === 'v3' ? V3[preset] : null]);
   await p.goto(`http://localhost:8080/${app}/`);
-  await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 200000, polling: 500 });
+  await p.waitForFunction(() => window.__game && window.__game.state === 'garage' && window.__game.frameCount > 2, null, { timeout: 200000, polling: 500 });
   for (const cam of ['chase', 'cockpit']) {
     const r = await p.evaluate(async (cam) => {
       const g = window.__game;

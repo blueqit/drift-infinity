@@ -7,7 +7,7 @@ import { tuneRanges, defaultTune, VEHICLE_IDS, VEHICLE_BASE } from './physics/pa
 import { VEHICLE_INFO } from './render/vehicles.js';
 import { BIOMES } from './world/terrain.js';
 import { clamp } from './util.js';
-import { slotsFor, optionsFor, optionLabel, partsOf, perfSummary, PART_LABELS } from './game/parts.js';
+import { slotsFor, optionsFor, optionLabel, partsOf, perfSummary, PART_LABELS, CATEGORIES, CALIPER_COLORS, LIVERY_COLORS, PART_SLOTS } from './game/parts.js';
 
 const $ = (id) => document.getElementById(id);
 const PAINTS = ['#1846d6', '#0a1f5c', '#2fa8ff', '#e8edf5', '#0d0e12', '#c1121f', '#ff7a00', '#f5c400', '#0e8a5f', '#6b2fd6', '#7f8790', '#e04d8f'];
@@ -19,6 +19,16 @@ const WX_ICON = {
   storm: '<svg viewBox="0 0 24 24"><path d="M7 13h10a4 4 0 000-8 6 6 0 00-11.3 1.8A3.2 3.2 0 007 13z" fill="#7d8aa6"/><path d="M12 13l-3 5h3l-2 5 5-7h-3l2-3z" fill="#ffd24a"/></svg>',
   fog: '<svg viewBox="0 0 24 24"><g stroke="#c9d6ee" stroke-width="2" stroke-linecap="round"><path d="M3 8h18M5 12h14M3 16h18M7 20h10"/></g></svg>',
   snow: '<svg viewBox="0 0 24 24"><g stroke="#e8f2ff" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/></g></svg>',
+};
+const TOD_ICON = {
+  dawn: '<svg viewBox="0 0 24 24"><path d="M3 18h18" stroke="#ffb46b" stroke-width="2" stroke-linecap="round"/><path d="M7 18a5 5 0 0110 0" fill="#ffb46b"/><path d="M12 7v3M5.5 10.5l1.8 1.8M18.5 10.5l-1.8 1.8" stroke="#ffb46b" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  day: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#ffd24a"/><g stroke="#ffd24a" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></g></svg>',
+  sunset: '<svg viewBox="0 0 24 24"><path d="M3 17h18M6 20h12" stroke="#ff7a3a" stroke-width="2" stroke-linecap="round"/><path d="M6.5 17a5.5 5.5 0 0111 0" fill="#ff7a3a"/></svg>',
+  night: '<svg viewBox="0 0 24 24"><path d="M15.5 3.2a8.6 8.6 0 104.9 14.6A7.2 7.2 0 0115.5 3.2z" fill="#dfe8ff"/></svg>',
+};
+const ROAD_ICON = {
+  twoway: '<svg viewBox="0 0 24 24"><path d="M7 21L9 3M17 21L15 3" stroke="#c9d6ee" stroke-width="1.8"/><path d="M10 9l-1.5 3M14 9l1.5 3" stroke="#ffd24a" stroke-width="1.8" stroke-linecap="round"/><path d="M9.2 16v-4l-1.6 1.6M14.8 12v4l1.6-1.6" stroke="#fff" stroke-width="1.6" fill="none"/></svg>',
+  oneway: '<svg viewBox="0 0 24 24"><path d="M7 21L9 3M17 21L15 3" stroke="#c9d6ee" stroke-width="1.8"/><path d="M10 17v-6l-1.6 1.6M10 11l1.6 1.6M14 17v-6l-1.6 1.6M14 11l1.6 1.6" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>',
 };
 const BIOME_MAP_COL = ['#1d5a2c', '#6b6f78', '#b98a52', '#2c6fb0', '#5f9a37'];
 
@@ -42,8 +52,8 @@ export class UI {
     $('langBtn').textContent = fa ? 'فا · EN' : 'EN · فا';
     this.refreshBest();
     if ($('settings').classList.contains('show')) this.buildSettings();
-    if ($('garage').classList.contains('show')) this.buildGarage();
-    $('seedLabel').textContent = `${t('seed')}: ${num(this.s.seed)}`;
+    if ($('garageHome').classList.contains('show')) this.refreshGarage();
+    if ($('startSheet').classList.contains('show')) this.buildSheet();
     // the HUD is laid out LTR (arrows/indicators), but Persian number+unit
     // pairs must read right-to-left: "۵۹ کیلومتر/ساعت", "۱٫۲ کیلومتر"
     document.querySelector('#readout .spd').dir = fa ? 'rtl' : 'ltr';
@@ -53,9 +63,8 @@ export class UI {
   }
   refreshBest() {
     const b = this.game.best;
-    $('bestDrift').textContent = b.drift ? `${t('best')} ${fmtInt(b.drift)}` : '';
-    $('bestKm').textContent = b.totalKm > 0.05 ? `${num(b.totalKm, 1)} ${t('km')}` : '';
-    $('seedLabel').textContent = `${t('seed')}: ${num(this.s.seed)}`;
+    const el = $('ghBest');
+    if (el) el.textContent = [b.drift ? `${t('best')} ${fmtInt(b.drift)}` : '', b.totalKm > 0.05 ? `${num(b.totalKm, 1)} ${t('km')}` : ''].filter(Boolean).join(' · ');
   }
 
   show(id) { $(id).classList.add('show'); }
@@ -73,33 +82,246 @@ export class UI {
   bindMenu() {
     const g = this.game;
     const click = (id, fn) => $(id).addEventListener('click', () => { g.audio.unlock(); g.audio.ui(); fn(); });
-    document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { g.audio.unlock(); g.audio.ui(); g.startMode(b.dataset.mode); }));
     click('langBtn', () => { this.s.lang = this.s.lang === 'fa' ? 'en' : 'fa'; g.saveSettings(); this.applyLang(); g.onLangChange(); });
     click('settingsBtn', () => this.openSettings());
     click('pSettingsBtn', () => this.openSettings());
-    click('garageBtn', () => this.openGarage());
-    click('pGarageBtn', () => { this.hide('pause'); this.openGarage(true); });
-    click('aboutBtn', () => this.show('about'));
     click('resumeBtn', () => g.resume());
     click('restartBtn', () => g.restart());
-    click('quitBtn', () => g.toMenu());
+    click('quitBtn', () => g.toGarage());
     click('resRetry', () => { this.hide('results'); g.restart(); });
-    click('resMenu', () => { this.hide('results'); g.toMenu(); });
+    click('resMenu', () => { this.hide('results'); g.toGarage(); });
     click('pauseBtn', () => g.pause());
     click('photoBtn', () => g.enterPhoto());
     click('pPhotoBtn', () => g.enterPhoto());
     click('captureBtn', () => g.capturePhoto());
     click('exitPhotoBtn', () => g.exitPhoto());
     click('camBtn', () => { g.input.touchEdges.add('camera'); g.input.touch.active = true; });
+    // v6 garage home
+    click('ghPrev', () => this.stepCar(-1));
+    click('ghNext', () => this.stepCar(1));
+    click('startBtn', () => this.openSheet());
+    click('goBtn', () => { this.hide('startSheet'); g.startGame({ ...this.sheet }); });
+    click('customBtn', () => this.openCustom());
+    click('custDone', () => this.closeCustom());
+    click('ghPhoto', () => g.capturePhoto());
     document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
       g.audio.ui();
       const scr = b.closest('.screen');
       scr.classList.remove('show');
-      if (scr.id === 'garage') g.closeGarage();
     }));
     document.querySelectorAll('.screen.modal').forEach((m) => m.addEventListener('click', (e) => {
       if (e.target === m && m.id !== 'pause' && m.id !== 'results') m.classList.remove('show');
     }));
+    this.bindGaragePointer();
+  }
+
+  // ---------- v6 garage home ----------
+  showGarage() {
+    this.show('garageHome');
+    $('garageHome').classList.remove('customizing');
+    this.custCat = null;
+    this.refreshGarage();
+    this.game.garage.shiftT = 0; this.game.garage.shiftY = 0;
+  }
+  hideGarage() { this.hide('garageHome'); this.hide('startSheet'); }
+  refreshGarage() {
+    const g = this.game, lang = getLang() === 'fa' ? 'fa' : 'en';
+    const id = g.car3d.id, info = VEHICLE_INFO[id];
+    $('ghCarName').textContent = info.kind[lang];
+    const ps = perfSummary(g.vehicle.p);
+    $('ghCarSub').textContent = t(g.tune.drivetrain || info.drive);
+    const PL = PART_LABELS[lang];
+    $('ghStats').innerHTML = [[PL.power, `${num(Math.round(ps.hp))} ${PL.hp}`], [PL.torque, `${num(Math.round(ps.torque))} ${t('nm')}`], [PL.weight, `${num(Math.round(ps.mass))} ${t('kg')}`]]
+      .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
+    $('ghDots').innerHTML = VEHICLE_IDS.map((v) => `<i class="${v === id ? 'on' : ''}"></i>`).join('');
+    this.refreshBest();
+    if (this.custCat) this.buildCustom();
+  }
+  stepCar(dir) {
+    const g = this.game, i = VEHICLE_IDS.indexOf(g.car3d.id);
+    const id = VEHICLE_IDS[(i + dir + VEHICLE_IDS.length) % VEHICLE_IDS.length];
+    g.switchVehicle(id, dir);
+    if (this.custCat) { const c = CATEGORIES.find((x) => x.id === this.custCat); if (c && c.cam === 'engine') g.car3d.engineView(true); g.garage.focus(c ? c.cam : 'home'); }
+    this.refreshGarage();
+  }
+  // drag = orbit, quick horizontal swipe = change car, pinch / wheel = zoom
+  bindGaragePointer() {
+    const cv = this.game.canvas, ptrs = new Map();
+    let sw = null, pinch = 0;
+    cv.addEventListener('pointerdown', (e) => {
+      if (this.game.state !== 'garage') return;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { cv.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+      if (ptrs.size === 1) { const G = this.game.garage.cam.g; sw = { x: e.clientX, y: e.clientY, t: performance.now(), yaw: G.yaw, pitch: G.pitch }; }
+      if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); sw = null; }
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (this.game.state !== 'garage' || !ptrs.has(e.pointerId)) return;
+      const p = ptrs.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch > 0) this.game.garage.zoom(pinch / Math.max(20, d));
+        pinch = d;
+      } else this.game.garage.orbit(dx, dy);
+      this.game.wake();
+    });
+    const up = (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId);
+      if (sw && this.game.state === 'garage' && !this.custCat) {
+        const dx = e.clientX - sw.x, dy = e.clientY - sw.y, dt = performance.now() - sw.t;
+        if (dt < 320 && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) {
+          const G = this.game.garage.cam.g; G.yaw = sw.yaw; G.pitch = sw.pitch;
+          this.stepCar(dx < 0 ? 1 : -1);
+        }
+      }
+      sw = null; if (ptrs.size < 2) pinch = 0;
+    };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', (e) => { if (this.game.state !== 'garage') return; this.game.garage.zoom(e.deltaY > 0 ? 1.08 : 0.93); this.game.wake(); }, { passive: true });
+  }
+
+  // ---------- customization ----------
+  openCustom() {
+    $('garageHome').classList.add('customizing');
+    this.custCat = this.custCat || 'paint';
+    this.selectCat(this.custCat);
+  }
+  closeCustom() {
+    const g = this.game;
+    $('garageHome').classList.remove('customizing');
+    g.car3d.engineView(false);
+    this.custCat = null;
+    g.garage.shiftY = 0; g.garageFocus = 'home';
+    g.garage.focus('home'); g.wake();
+    this.refreshGarage();
+  }
+  catsFor(id) {
+    return CATEGORIES.filter((c) => c.tune || c.color || c.slots.some((sl) => optionsFor(sl, id).length > 1));
+  }
+  selectCat(cat) {
+    const g = this.game;
+    this.custCat = cat;
+    const c = CATEGORIES.find((x) => x.id === cat);
+    const bay = c.cam === 'engine' && g.car3d.engineView(true);
+    if (!bay) g.car3d.engineView(false);
+    if (bay) g.precompileGarage();
+    g.garageFocus = c.cam;
+    g.garage.focus(c.cam);
+    g.garage.shiftY = c.tune ? 0.05 : (innerHeight < 500 ? 0.24 : 0.17);
+    g.wake();
+    this.buildCustom();
+  }
+  buildCustom() {
+    const g = this.game, lang = getLang() === 'fa' ? 'fa' : 'en', PL = PART_LABELS[lang], tune = g.tune;
+    const id = g.car3d.id;
+    const cats = this.catsFor(id);
+    if (!cats.find((c) => c.id === this.custCat)) this.custCat = 'paint';
+    const nav = $('custCats'); nav.innerHTML = '';
+    for (const c of cats) {
+      const b = document.createElement('button'); b.className = 'ccat' + (c.id === this.custCat ? ' on' : ''); b.dataset.cat = c.id;
+      b.textContent = PL[c.id === 'engine' ? 'engineC' : c.id] || c.id;
+      b.onclick = () => { g.audio.ui(); this.selectCat(c.id); };
+      nav.appendChild(b);
+    }
+    const on = nav.querySelector('.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+    const cat = CATEGORIES.find((x) => x.id === this.custCat);
+    $('custTitle').textContent = PL[cat.id === 'engine' ? 'engineC' : cat.id] || cat.id;
+    const showPerf = () => { const ps = perfSummary(g.vehicle.p); $('custPerf').textContent = `${num(Math.round(ps.hp))} ${PL.hp} · ${num(Math.round(ps.mass))} ${t('kg')}`; };
+    showPerf();
+    const box = $('custOpts'); box.innerHTML = ''; box.classList.toggle('tall', !!cat.tune);
+    const cur = partsOf(tune);
+    const row = (label, el) => { const r = document.createElement('div'); r.className = 'crow'; if (label) { const l = document.createElement('span'); l.className = 'clab'; l.textContent = label; r.appendChild(l); } r.appendChild(el); box.appendChild(r); };
+    // colour row (paint, livery colour, caliper colour)
+    if (cat.color) {
+      const sw = document.createElement('div'); sw.className = 'swatches';
+      const list = cat.color === 'paint' ? PAINTS : cat.color === 'caliper' ? CALIPER_COLORS : LIVERY_COLORS;
+      const curC = cat.color === 'paint' ? tune.paint : cat.color === 'caliper' ? (tune.caliper || '') : (tune.livColor || '');
+      const setC = (c) => {
+        if (cat.color === 'paint') { tune.paint = c; g.saveTune(); g.car3d.setPaint(c); }
+        else if (cat.color === 'caliper') { tune.caliper = c; g.saveTune(); if (g.car3d.caliperMat) { g.car3d.caliperMat.color.set(c); g.car3d.caliperMat.emissive.set(c); } }
+        else { tune.livColor = c; g.saveTune(); g.car3d.mats.paintU.uLivC.value.set(c); }
+        g.wake();
+      };
+      for (const c of list) {
+        const b = document.createElement('button'); b.className = 'swatch' + (curC === c ? ' on' : ''); b.style.background = c; b.setAttribute('aria-label', c);
+        b.onclick = () => { sw.querySelectorAll('.swatch').forEach((x) => x.classList.remove('on')); b.classList.add('on'); setC(c); g.audio.ui(); };
+        sw.appendChild(b);
+      }
+      const pick = document.createElement('input'); pick.type = 'color'; pick.className = 'cpick'; pick.value = /^#[0-9a-f]{6}$/i.test(curC) ? curC : '#ffffff';
+      pick.oninput = () => setC(pick.value);
+      sw.appendChild(pick);
+      row(PL[cat.color === 'paint' ? 'colour' : cat.color], sw);
+    }
+    for (const slot of cat.slots) {
+      const opts = optionsFor(slot, id); if (opts.length < 2) continue;
+      const r = document.createElement('div'); r.className = 'pchips'; r.dataset.slot = slot;
+      for (const opt of opts) {
+        const b = document.createElement('button'); b.className = 'pchip' + (cur[slot] === opt ? ' on' : ''); b.dataset.opt = opt;
+        b.textContent = optionLabel(lang, slot, opt);
+        b.onclick = () => {
+          if (b.classList.contains('on')) return;
+          r.querySelectorAll('.pchip').forEach((x) => x.classList.remove('on')); b.classList.add('on');
+          g.audio.ui(); g.setPart(slot, opt); showPerf(); this.refreshGarageStats();
+        };
+        r.appendChild(b);
+      }
+      row(cat.slots.length > 1 ? PL[slot] : '', r);
+    }
+    if (cat.tune) this.buildTune(box);
+  }
+  refreshGarageStats() {
+    const g = this.game, lang = getLang() === 'fa' ? 'fa' : 'en', PL = PART_LABELS[lang], ps = perfSummary(g.vehicle.p);
+    $('ghStats').innerHTML = [[PL.power, `${num(Math.round(ps.hp))} ${PL.hp}`], [PL.torque, `${num(Math.round(ps.torque))} ${t('nm')}`], [PL.weight, `${num(Math.round(ps.mass))} ${t('kg')}`]]
+      .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
+  }
+  // advanced tuning sliders (drivetrain, diff, gearing, springs ...)
+  buildTune(body) {
+    const g = this.game, tune = g.tune;
+    const grid = document.createElement('div'); grid.className = 'tune-grid'; body.appendChild(grid);
+    const add = (el) => grid.appendChild(el);
+    const apply = () => { g.saveTune(); g.applyTune(); this.refreshGarageStats(); };
+    add(this.field(t('drivetrain'), this.select(['RWD', 'AWD', 'FWD'].map((k) => [k, t(k)]), () => tune.drivetrain, (v) => { tune.drivetrain = v; apply(); })));
+    add(this.field(t('diff'), this.select(['OPEN', 'LSD', 'LOCKED'].map((k) => [k, t(k)]), () => tune.diff, (v) => { tune.diff = v; apply(); })));
+    const RANGES = tuneRanges(g.car3d.id);
+    for (const key of Object.keys(RANGES)) {
+      const [mn, mx, st] = RANGES[key];
+      const sl = this.slider(mn, mx, st, () => tune[key], (v) => { tune[key] = v; apply(); }, (v) => num(v, st < 0.05 ? 2 : st < 1 ? (st < 0.1 ? 2 : 1) : 0));
+      add(this.field(t(key), sl.r, sl.v));
+    }
+    const rb = document.createElement('button'); rb.className = 'btn ghost small'; rb.textContent = t('resetTune');
+    rb.onclick = () => { Object.assign(tune, defaultTune(g.car3d.id)); g.saveTune(); g.vehicle.setTune(tune); g.rebuildCar(); this.refreshGarage(); };
+    add(this.field('', rb));
+  }
+
+  // ---------- start sheet ----------
+  openSheet() {
+    const s = this.s;
+    this.sheet = { mode: s.lastMode || 'free', weather: s.weather, timeOfDay: s.timeOfDay, traffic: s.traffic, road: s.road || 'twoway' };
+    this.buildSheet();
+    this.show('startSheet');
+  }
+  buildSheet() {
+    const body = $('sheetBody'); body.innerHTML = '';
+    const S = this.sheet, b = this.game.best;
+    const group = (key, label, items) => {
+      const sec = document.createElement('section'); sec.className = 'sgroup'; sec.dataset.key = key;
+      const h = document.createElement('h3'); h.textContent = label; sec.appendChild(h);
+      const r = document.createElement('div'); r.className = 'schips';
+      for (const [v, text, icon, sub] of items) {
+        const btn = document.createElement('button'); btn.className = 'schip' + (S[key] === v ? ' on' : ''); btn.dataset.v = v;
+        btn.innerHTML = (icon ? `<span class="si">${icon}</span>` : '') + `<b>${text}</b>` + (sub ? `<small>${sub}</small>` : '');
+        btn.onclick = () => { S[key] = v; r.querySelectorAll('.schip').forEach((x) => x.classList.toggle('on', x === btn)); this.game.audio.ui(); };
+        r.appendChild(btn);
+      }
+      sec.appendChild(r); body.appendChild(sec);
+    };
+    group('mode', t('modeL'), [['free', t('free'), '', b.totalKm > 0.05 ? `${num(b.totalKm, 1)} ${t('km')}` : ''], ['drift', t('drift'), '', b.drift ? `${t('best')} ${fmtInt(b.drift)}` : '']]);
+    group('weather', t('weather'), ['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].map((k) => [k, t('wx_' + k), WX_ICON[k]]));
+    group('timeOfDay', t('timeOfDay'), ['dawn', 'day', 'sunset', 'night'].map((k) => [k, t(k), TOD_ICON[k]]));
+    group('traffic', t('traffic'), [['off', t('trafficOff')], ['low', t('trafficLow')], ['normal', t('trafficHeavy')]]);
+    group('road', t('road'), [['twoway', t('twoway'), ROAD_ICON.twoway], ['oneway', t('oneway'), ROAD_ICON.oneway]]);
   }
 
   // ---------- install guide (first launch; menu chip opens it again) ----------
@@ -148,7 +370,6 @@ export class UI {
   openInstall() { if (this._syncInstall) this._syncInstall(); this.show('install'); }
 
   openSettings() { this.buildSettings(); this.show('settings'); }
-  openGarage(fromPause = false) { this.buildGarage(); this.show('garage'); this.game.openGarage(fromPause); }
 
   // ---------- settings UI ----------
   field(label, control, val) {
@@ -182,18 +403,19 @@ export class UI {
     const g = this.game, s = this.s;
     const tabs = $('setTabs'), body = $('setBody');
     tabs.innerHTML = '';
-    for (const k of ['graphics', 'world', 'audio', 'controls', 'gameplay']) {
+    for (const k of ['graphics', 'controls', 'gameplay', 'audio', 'world', 'about']) {
       const b = document.createElement('button'); b.textContent = t(k); if (k === this.setTab) b.className = 'on';
-      b.onclick = () => { this.setTab = k; g.audio.ui(); this.buildSettings(); };
+      b.onclick = () => { g.audio.ui(); this.setTab = k; this.buildSettings(); };
       tabs.appendChild(b);
     }
     body.innerHTML = '';
     const add = (el) => body.appendChild(el);
     const save = () => g.saveSettings();
-    const gfx = (key, apply = true) => (v) => { s.gfx[key] = v; s.preset = 'custom'; save(); if (apply) g.applyGraphics(); const ps = body.querySelector('select[data-preset]'); if (ps) ps.value = 'custom'; };
+    // v6: graphics changes are applied once the control settles (sliders fire on every step)
+    const gfx = (key, apply = true) => (v) => { s.gfx[key] = v; s.preset = 'custom'; save(); if (apply) g.queueGraphics(); const ps = body.querySelector('select[data-preset]'); if (ps) ps.value = 'custom'; };
     if (this.setTab === 'graphics') {
       const ps = this.select([['battery', t('battery')], ['low', t('low')], ['medium', t('medium')], ['high', t('high')], ['ultra', t('ultra')], ['custom', t('custom')]], () => s.preset, (v) => {
-        if (v !== 'custom') { s.preset = v; s.gfx = { ...PRESETS[v] }; save(); g.applyGraphics(); this.buildSettings(); }
+        if (v !== 'custom') { s.preset = v; s.gfx = { ...PRESETS[v] }; save(); g.queueGraphics(); this.buildSettings(); }
       });
       ps.dataset.preset = '1';
       add(this.field(t('preset'), ps));
@@ -219,16 +441,19 @@ export class UI {
       add(this.field(t('motionBlur'), this.toggle(() => !!s.gfx.motionBlur, gfx('motionBlur'))));
       add(this.field(t('physicsHz'), this.select([['120', '120'], ['180', '180'], ['240', '240']], () => s.gfx.physicsHz, (v) => gfx('physicsHz')(+v))));
       add(this.field(t('showFps'), this.toggle(() => s.showFps, (v) => { s.showFps = v; save(); })));
+    } else if (this.setTab === 'about') {
+      // the About page inline (credits, controls, version)
+      const box = document.createElement('div'); box.className = 'about-inline'; box.style.gridColumn = '1/-1';
+      for (const el of document.querySelectorAll('#about .panel > :not(.panel-head)')) box.appendChild(el.cloneNode(true));
+      add(box);
     } else if (this.setTab === 'world') {
-      add(this.field(t('weather'), this.select(['auto', 'clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].map((k) => [k, t('wx_' + k)]), () => s.weather, (v) => { s.weather = v; save(); g.applyWeather(); })));
-      add(this.field(t('timeOfDay'), this.select(['dawn', 'day', 'sunset', 'night', 'cycle'].map((k) => [k, t(k)]), () => s.timeOfDay, (v) => { s.timeOfDay = v; save(); g.applyTimeOfDay(); })));
-      const sl = this.slider(2, 60, 1, () => s.cycleMinutes || 24, (v) => { s.cycleMinutes = v; save(); }); add(this.field(t('cycleMinutes'), sl.r, sl.v));
       const inp = document.createElement('input'); inp.type = 'number'; inp.value = s.seed; inp.min = 0; inp.max = 2147483647; inp.style.width = '140px';
       add(this.field(t('seed'), inp));
       const rnd = document.createElement('button'); rnd.className = 'btn ghost small'; rnd.textContent = t('randomize');
       rnd.onclick = () => { inp.value = Math.floor(Math.random() * 1e9); };
       const ap = document.createElement('button'); ap.className = 'btn small'; ap.textContent = t('apply');
       ap.onclick = () => { const v = Math.abs(parseInt(inp.value, 10)) % 2147483647 || 1; s.seed = v; save(); this.hide('settings'); g.newWorld(v); this.applyLang(); };
+      add(this.field(t('seed') + ': ' + num(s.seed), document.createElement('span')));
       const wrap = document.createElement('div'); wrap.style.display = 'flex'; wrap.style.gap = '8px'; wrap.append(rnd, ap);
       add(this.field('', wrap));
       const p = document.createElement('p'); p.className = 'help'; p.textContent = t('seedHint'); p.style.gridColumn = '1/-1'; add(p);
@@ -244,6 +469,7 @@ export class UI {
         if (v === 'tilt') { const ok = await g.input.enableTilt(); if (!ok) this.toast('Gyro not available'); } else g.input.disableTilt();
         this.updateTouchLayout();
       })));
+      add(this.field(t('pedals'), this.select([['sliders', t('pedalSliders')], ['pedals', t('pedalClassic')]], () => c.pedals || 'sliders', (v) => { c.pedals = v; save(); this.updateTouchLayout(); })));
       let sl = this.slider(0.4, 2, 0.05, () => c.steerSensitivity, (v) => { c.steerSensitivity = v; save(); }); add(this.field(t('steerSensitivity'), sl.r, sl.v));
       sl = this.slider(0, 0.3, 0.01, () => c.deadzone, (v) => { c.deadzone = v; save(); }); add(this.field(t('deadzone'), sl.r, sl.v));
       sl = this.slider(1, 3, 0.05, () => c.linearity, (v) => { c.linearity = v; save(); }); add(this.field(t('linearity'), sl.r, sl.v));
@@ -271,83 +497,8 @@ export class UI {
       add(this.field(t('transmission'), this.select([['auto', t('auto')], ['manual', t('manual')]], () => s.transmission, (v) => { s.transmission = v; save(); this.updateTouchLayout(); })));
       add(this.field(t('camera'), this.select([['chase', t('chase')], ['cockpit', t('cockpit')], ['hood', t('hood')], ['orbit', t('orbit')]], () => s.camera, (v) => { s.camera = v; save(); })));
       add(this.field(t('showMap'), this.toggle(() => s.showMap, (v) => { s.showMap = v; save(); })));
-      add(this.field(t('traffic'), this.select([['off', t('trafficOff')], ['low', t('trafficLow')], ['normal', t('trafficNormal')]], () => s.traffic, (v) => { s.traffic = v; save(); if (g.traffic) g.traffic.setLevel(v); })));
       for (const k of ['abs', 'tcs', 'esc', 'steerAssist', 'autoClutch']) add(this.field(t(k), this.toggle(() => s[k], (v) => { s[k] = v; save(); })));
     }
-  }
-
-  // ---------- garage ----------
-  buildGarage() {
-    const g = this.game, tune = g.tune;
-    const body = $('garageBody');
-    body.innerHTML = '';
-    body.style.gridTemplateColumns = '1fr';
-    const add = (el) => body.appendChild(el);
-    const apply = () => { g.saveTune(); g.applyTune(); };
-    // vehicle picker: one card per vehicle with its key numbers
-    const lang = this.s.lang === 'fa' ? 'fa' : 'en';
-    const cards = document.createElement('div'); cards.className = 'vcards'; cards.id = 'vehicleCards';
-    for (const id of VEHICLE_IDS) {
-      const info = VEHICLE_INFO[id], B = VEHICLE_BASE[id];
-      const peak = Math.max(...B.torqueCurve.map((p) => p[1]));
-      const c = document.createElement('button');
-      c.className = 'vcard' + (g.car3d.id === id ? ' on' : ''); c.dataset.vehicle = id;
-      c.innerHTML = `<b>${info.kind[lang]}</b><span>${t(info.drive)}</span><small>${num(B.mass)} ${t('kg')} · ${num(peak)} ${t('nm')}</small>`;
-      c.onclick = () => { g.switchVehicle(id); g.audio.ui(); this.buildGarage(); };
-      cards.appendChild(c);
-    }
-    add(this.field(t('vehicle'), cards));
-    { const inf = VEHICLE_INFO[g.car3d.id]; const cn = document.getElementById('carName'); if (cn) cn.textContent = `${inf.kind[lang]} · ${t(inf.drive)}`; }
-    const sw = document.createElement('div'); sw.className = 'swatches';
-    for (const c of PAINTS) {
-      const b = document.createElement('button'); b.className = 'swatch' + (tune.paint === c ? ' on' : ''); b.style.background = c;
-      b.setAttribute('aria-label', c);
-      b.onclick = () => { tune.paint = c; sw.querySelectorAll('.swatch').forEach((x) => x.classList.remove('on')); b.classList.add('on'); g.saveTune(); g.car3d.setPaint(c); g.audio.ui(); };
-      sw.appendChild(b);
-    }
-    const pick = document.createElement('input'); pick.type = 'color'; pick.value = tune.paint; pick.style.width = '36px'; pick.style.height = '30px'; pick.style.border = '0'; pick.style.background = 'none';
-    pick.oninput = () => { tune.paint = pick.value; g.saveTune(); g.car3d.setPaint(pick.value); };
-    sw.appendChild(pick);
-    add(this.field(t('paint'), sw));
-    // ---- parts: one row of option chips per slot; a tap rebuilds the car at once
-    const PL = PART_LABELS[lang];
-    const perf = document.createElement('div'); perf.className = 'perf'; perf.id = 'perfBox';
-    const showPerf = () => {
-      const ps = perfSummary(g.vehicle.p);
-      perf.innerHTML = [[PL.power, `${num(Math.round(ps.hp))} ${PL.hp}`], [PL.torque, `${num(Math.round(ps.torque))} ${t('nm')}`], [PL.weight, `${num(Math.round(ps.mass))} ${t('kg')}`], [PL.downforce, num(ps.downforce, 2)], [PL.grip, num(ps.grip, 2)]]
-        .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
-    };
-    showPerf();
-    { const f = this.field(PL.perfTitle, perf); f.classList.add('stack'); add(f); }
-    const hint = document.createElement('p'); hint.className = 'drag-hint'; hint.textContent = PL.dragHint;
-    add(hint);
-    const head = document.createElement('h3'); head.className = 'parts-h'; head.textContent = PL.partsTitle; add(head);
-    const cur = partsOf(tune);
-    for (const slot of slotsFor(g.car3d.id)) {
-      const row = document.createElement('div'); row.className = 'pchips'; row.dataset.slot = slot;
-      for (const opt of optionsFor(slot, g.car3d.id)) {
-        const b = document.createElement('button'); b.className = 'pchip' + (cur[slot] === opt ? ' on' : ''); b.dataset.opt = opt;
-        b.textContent = optionLabel(lang, slot, opt);
-        b.onclick = () => {
-          if (b.classList.contains('on')) return;
-          row.querySelectorAll('.pchip').forEach((x) => x.classList.remove('on')); b.classList.add('on');
-          g.audio.ui(); g.setPart(slot, opt); showPerf();
-        };
-        row.appendChild(b);
-      }
-      { const f = this.field(PL[slot], row); f.classList.add('stack'); add(f); }
-    }
-    add(this.field(t('drivetrain'), this.select(['RWD', 'AWD', 'FWD'].map((k) => [k, t(k)]), () => tune.drivetrain, (v) => { tune.drivetrain = v; apply(); })));
-    add(this.field(t('diff'), this.select(['OPEN', 'LSD', 'LOCKED'].map((k) => [k, t(k)]), () => tune.diff, (v) => { tune.diff = v; apply(); })));
-    const RANGES = tuneRanges(g.car3d.id);
-    for (const key of Object.keys(RANGES)) {
-      const [mn, mx, st] = RANGES[key];
-      const sl = this.slider(mn, mx, st, () => tune[key], (v) => { tune[key] = v; apply(); }, (v) => num(v, st < 0.05 ? 2 : st < 1 ? (st < 0.1 ? 2 : 1) : 0));
-      add(this.field(t(key), sl.r, sl.v));
-    }
-    const rb = document.createElement('button'); rb.className = 'btn ghost small'; rb.textContent = t('resetTune');
-    rb.onclick = () => { Object.assign(tune, defaultTune(g.car3d.id)); g.saveTune(); g.vehicle.setTune(tune); g.rebuildCar(); this.buildGarage(); };
-    add(this.field('', rb));
   }
 
   // ---------- HUD ----------
@@ -472,6 +623,20 @@ export class UI {
     };
     pedal('tGas', 'throttle');
     pedal('tBrake', 'brake');
+    // v6 analogue sliders: the finger's height on the track is the amount
+    // (bottom = a light touch, top = full), shown as a fill + knob
+    const slide = (id, key) => {
+      const el = $(id), fill = el.querySelector('.sfill'), knob = el.querySelector('.sknob');
+      const setV = (v) => { T[key] = v; fill.style.transform = `scaleY(${v.toFixed(3)})`; knob.style.bottom = `calc(${(v * 100).toFixed(1)}% - ${(v * 22).toFixed(1)}px)`; };
+      hold(el, (e) => {
+        const r = el.getBoundingClientRect();
+        setV(clamp(1 - (e.clientY - r.top - 10) / (r.height - 20), 0.12, 1));
+        el.classList.add('on');
+      }, () => { setV(0); el.classList.remove('on'); });
+      setV(0);
+    };
+    slide('sGas', 'throttle');
+    slide('sBrake', 'brake');
     const hb = $('tHB');
     hold(hb, () => { T.handbrake = 1; hb.classList.add('on'); }, () => { T.handbrake = 0; hb.classList.remove('on'); });
     const edge = (id, name) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); g.audio.unlock(); g.input.touchEdges.add(name); T.active = true; });
@@ -514,6 +679,8 @@ export class UI {
     $('tWheel').classList.toggle('hidden', s.controls.touchMode !== 'wheel');
     $('tSteerBtns').classList.toggle('hidden', s.controls.touchMode !== 'buttons');
     document.querySelector('.t-shift').classList.toggle('hidden', s.transmission !== 'manual');
+    const sliders = (s.controls.pedals || 'sliders') === 'sliders';
+    $('hud').classList.toggle('pedal-sliders', sliders);
     $('rotate').classList.toggle('enabled', this.touchCapable);
   }
   updateTouchVisual(steer) {

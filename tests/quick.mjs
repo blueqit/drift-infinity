@@ -16,7 +16,7 @@ await p.addInitScript(([preset, weather, vehicle, lang]) => {
 }, [preset, weather, vehicle, lang]);
 const t0 = Date.now();
 await p.goto(`http://localhost:8080/${process.env.APP || 'drift-infinity'}/`);
-await p.waitForFunction(() => window.__game && (window.__game.state === 'menu' || window.__game.errors.length), null, { timeout: 300000, polling: 500 }).catch((e) => errs.push('menu timeout'));
+await p.waitForFunction(() => window.__game && (window.__game.state === 'garage' || window.__game.errors.length), null, { timeout: 300000, polling: 500 }).catch((e) => errs.push('menu timeout'));
 console.log('load s', (Date.now() - t0) / 1000);
 const r = await p.evaluate(async ([cam, biome, hour]) => {
   const g = window.__game;

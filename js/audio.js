@@ -25,6 +25,7 @@ export class AudioSys {
     const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0);
     this.build();
     this.ready = true;
+    if (this.inGarage) this.garage(true);
     this.setVolumes(this.vol);
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
@@ -297,7 +298,35 @@ export class AudioSys {
     this.master.gain.setTargetAtTime(this.muted ? 0 : v.master, t, 0.05);
     this.engineBus.gain.setTargetAtTime(v.engine, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(v.sfx, t, 0.05);
-    if (this.ambBus) this.ambBus.gain.setTargetAtTime(v.ambience ?? 0.7, t, 0.05);
+    if (this.ambBus) this.ambBus.gain.setTargetAtTime(this.inGarage ? 0 : (v.ambience ?? 0.7), t, 0.05);
+    if (this.roomG) this.roomG.gain.setTargetAtTime(this.inGarage ? (v.ambience ?? 0.7) : 0, t, 0.3);
+  }
+  // v6 garage ambience: the outdoor ambience fades out, a quiet room tone
+  // (ventilation hiss, mains hum of the LED panels, a far-off compressor) fades in
+  garage(on) {
+    this.inGarage = !!on;
+    if (!this.ctx) return;
+    if (!this.roomG) {
+      const ctx = this.ctx;
+      this.roomG = ctx.createGain(); this.roomG.gain.value = 0; this.roomG.connect(this.master);
+      const hiss = this.loopNoise(this.noiseBuffer(3, true));
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520;
+      const hg = ctx.createGain(); hg.gain.value = 0.09;
+      hiss.connect(lp); lp.connect(hg); hg.connect(this.roomG);
+      for (const [f, gv] of [[100, 0.006], [200, 0.003], [300, 0.0015]]) {
+        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+        const g = ctx.createGain(); g.gain.value = gv; o.connect(g); g.connect(this.roomG); o.start();
+      }
+      // slow compressor pulse far away
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.13;
+      const lg = ctx.createGain(); lg.gain.value = 0.02;
+      const cmp = ctx.createOscillator(); cmp.type = 'sawtooth'; cmp.frequency.value = 48;
+      const cf = ctx.createBiquadFilter(); cf.type = 'lowpass'; cf.frequency.value = 160;
+      const cg = ctx.createGain(); cg.gain.value = 0.015;
+      lfo.connect(lg); lg.connect(cg.gain); cmp.connect(cf); cf.connect(cg); cg.connect(this.roomG);
+      lfo.start(); cmp.start();
+    }
+    this.setVolumes(this.vol);
   }
   // engine character per vehicle: cylinders (pitch), low-pass (darkness), idle burble, pops
   // eng: optional engine part profile {cyl, lp, burble, pops} (v4 garage engines)

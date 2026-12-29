@@ -91,7 +91,7 @@ if (device.cls !== 'desktop') {
   Object.assign(PRESETS.low, { drawDist: 470, treeDist: 330, treeDensity: 0.44, mirrorRate: 5, particles: 48 });
 }
 
-export const SETTINGS_VERSION = 6;
+export const SETTINGS_VERSION = 7;
 
 export function defaultSettings() {
   const preset = defaultPreset();
@@ -101,9 +101,10 @@ export function defaultSettings() {
     preset,
     autoQuality: true,
     gfx: { ...PRESETS[preset] },
-    timeOfDay: 'cycle', // dawn | day | sunset | night | cycle
-    cycleMinutes: 24, // length of a full day when cycling
-    weather: 'auto', // auto | clear | cloudy | rain | storm | fog | snow
+    timeOfDay: 'day', // dawn | day | sunset | night (v6: no automatic cycle)
+    weather: 'clear', // clear | cloudy | rain | storm | fog | snow (v6: no automatic weather)
+    road: 'twoway', // twoway | oneway (v6 start sheet)
+    lastMode: 'free',
     camera: 'chase',
     units: 'kmh',
     transmission: 'auto',
@@ -112,7 +113,7 @@ export function defaultSettings() {
     autoClutch: true,
     showMap: true,
     volume: { master: 0.8, engine: 0.85, sfx: 0.8, ambience: 0.7 },
-    controls: { steerSensitivity: 1.0, deadzone: 0.08, linearity: 1.4, steerSpeed: 1.0, touchMode: 'buttons', vibration: true },
+    controls: { steerSensitivity: 1.0, deadzone: 0.08, linearity: 1.4, steerSpeed: 1.0, touchMode: 'buttons', vibration: true, pedals: 'sliders' }, // v6 pedals: sliders | pedals
     keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)),
     seed: Math.floor(Math.random() * 1e9),
     showFps: false,
@@ -171,6 +172,19 @@ export function loadSettings() {
         if (PRESETS[s.preset]) s.gfx = { ...PRESETS[s.preset] };
         s.v = 6; saveSettings(s);
       }
+      // v7 (game v6): no automatic weather / day cycle any more; start-sheet road layout; analogue pedal sliders
+      if (s.v < 7) {
+        if (!['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(s.weather)) s.weather = 'clear';
+        if (!['dawn', 'day', 'sunset', 'night'].includes(s.timeOfDay)) s.timeOfDay = 'day';
+        delete s.cycleMinutes;
+        if (!old.controls || !old.controls.pedals) s.controls.pedals = 'sliders';
+        s.v = 7; saveSettings(s);
+      }
+      if (!['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(s.weather)) s.weather = 'clear';
+      if (!['dawn', 'day', 'sunset', 'night'].includes(s.timeOfDay)) s.timeOfDay = 'day';
+      if (!['twoway', 'oneway'].includes(s.road)) s.road = 'twoway';
+      if (!['sliders', 'pedals'].includes(s.controls.pedals)) s.controls.pedals = 'sliders';
+      delete s.cycleMinutes;
       if (s.gfx) for (const k of Object.keys(s.gfx)) if (!(k in PRESETS.medium)) delete s.gfx[k];
       if (s.keys) for (const k of Object.keys(s.keys)) if (!DEFAULT_KEYS[k]) delete s.keys[k];
       if (s.gfx) for (const [k, v] of Object.entries(PRESETS[s.preset] || PRESETS.medium)) if (s.gfx[k] === undefined) s.gfx[k] = v;

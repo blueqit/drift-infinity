@@ -22,7 +22,7 @@ await p.addInitScript(([preset, traffic]) => {
   localStorage.setItem('driftinf.settings.v1', JSON.stringify({ v: 3, preset: 'custom', autoQuality: false, lang: 'en', seed: 4242, timeOfDay: 'day', weather: 'clear', traffic, gfx: P[preset] }));
 }, [preset, traffic]);
 await p.goto('http://localhost:8080/' + (process.env.APP || 'drift-infinity') + '/');
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 150000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage' && window.__game.frameCount > 2, null, { timeout: 150000, polling: 500 });
 const out = [];
 for (const cam of ['chase', 'cockpit']) {
   const r = await p.evaluate(async (cam) => {

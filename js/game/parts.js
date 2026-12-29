@@ -24,9 +24,34 @@ export const PART_SLOTS = {
   rim: { ...ALL(['stock', 'five', 'mesh', 'split', 'dish', 'steel']), truck: ['stock', 'alloy'] },
   rimSize: { ...ALL(['stock', 'p1', 'p2', 'm1']) },
   tyre: { ...ALL(['stock', 'wide', 'extra']), truck: ['stock'] },
-  finish: { ...ALL(['stock', 'gloss', 'metallic', 'matte']), truck: ['stock', 'gloss', 'matte'] },
+  finish: { ...ALL(['stock', 'gloss', 'metallic', 'matte', 'satin', 'pearl']), truck: ['stock', 'gloss', 'metallic', 'matte'] },
+  // v6
+  intake: { ...ALL(['stock', 'cold', 'pods']), truck: ['stock', 'cold'] },
+  exhaust: { ...ALL(['stock', 'dual', 'quad', 'side', 'titanium']), truck: ['stock', 'twin'] },
+  brakes: { ...ALL(['stock', 'sport', 'bbk']), truck: ['stock', 'sport'] },
+  suspension: { ...ALL(['stock', 'sport', 'track', 'lifted']), truck: ['stock', 'lowered', 'lifted'] },
+  tint: { ...ALL(['stock', 'light', 'dark', 'limo']), truck: ['stock', 'light', 'dark', 'limo'] },
+  livery: { ...ALL(['stock', 'none', 'stripes', 'rally', 'twotone', 'side']), truck: ['stock', 'none', 'stripes', 'twotone', 'side'] },
 };
-export const SLOT_ORDER = ['engine', 'turbo', 'spoiler', 'hood', 'carbon', 'body', 'front', 'rear', 'roof', 'rim', 'rimSize', 'tyre', 'finish'];
+export const SLOT_ORDER = ['engine', 'intake', 'turbo', 'exhaust', 'spoiler', 'hood', 'carbon', 'body', 'front', 'rear', 'roof', 'rim', 'rimSize', 'tyre', 'brakes', 'suspension', 'finish', 'tint', 'livery'];
+// v6 garage: categories (what the camera frames) -> slots shown in that category
+export const CATEGORIES = [
+  { id: 'paint', slots: ['finish'], color: 'paint', cam: 'side3q' },
+  { id: 'livery', slots: ['livery'], color: 'livColor', cam: 'side' },
+  { id: 'wheels', slots: ['rim', 'rimSize'], cam: 'wheel' },
+  { id: 'tyres', slots: ['tyre'], cam: 'wheel' },
+  { id: 'brakes', slots: ['brakes'], color: 'caliper', cam: 'brake' },
+  { id: 'suspension', slots: ['suspension'], cam: 'low' },
+  { id: 'engine', slots: ['engine', 'intake'], cam: 'engine' },
+  { id: 'turbo', slots: ['turbo'], cam: 'engine' },
+  { id: 'exhaust', slots: ['exhaust'], cam: 'rear' },
+  { id: 'aero', slots: ['spoiler', 'front', 'rear', 'body'], cam: 'rear3q' },
+  { id: 'bodywork', slots: ['hood', 'carbon', 'roof'], cam: 'top' },
+  { id: 'tint', slots: ['tint'], cam: 'glass' },
+  { id: 'tuning', slots: [], cam: 'side3q', tune: true },
+];
+export const CALIPER_COLORS = ['#1f6bff', '#d8202a', '#f5c400', '#0d0e12', '#e8edf5', '#ff7a00', '#0e8a5f', '#8a3cff'];
+export const LIVERY_COLORS = ['#f2f4f7', '#0d0e12', '#1f5fff', '#d8202a', '#f5c400', '#ff7a1a', '#0e8a5f', '#7f8790'];
 
 export function slotsFor(id) { return SLOT_ORDER.filter((s) => PART_SLOTS[s][id] && PART_SLOTS[s][id].length > 1); }
 export function optionsFor(slot, id) { return (PART_SLOTS[slot] && PART_SLOTS[slot][id]) || ['stock']; }
@@ -45,7 +70,12 @@ export const PART_LABELS = {
     turboOpt: 'Turbo', big: 'Big turbo', lip: 'Ducktail lip', wing: 'Wing', gt: 'GT wing', vent: 'Vented', scoop: 'Scoop', hoodC: 'Bonnet', full: 'Bonnet + roof + aero',
     wide: 'Wide body', splitter: 'Splitter', race: 'Race (splitter + canards)', bull: 'Bull bar', diffuser: 'Diffuser', rack: 'Roof rack', lightbar: 'Light bar',
     five: '5-spoke', mesh: 'Mesh', split: 'Split-spoke', dish: 'Deep dish', steel: 'Steel', alloy: 'Alloy', p1: '+1 inch', p2: '+2 inch', m1: '−1 inch', extra: 'Extra wide', wideT: 'Wide',
-    gloss: 'Gloss', metallic: 'Metallic', matte: 'Matte',
+    gloss: 'Gloss', metallic: 'Metallic', matte: 'Matte', satin: 'Satin', pearl: 'Pearl',
+    intake: 'Intake', exhaust: 'Exhaust', brakes: 'Brakes', suspension: 'Suspension', tint: 'Window tint', livery: 'Livery',
+    cold: 'Cold-air box', pods: 'Pod filters', dual: 'Dual', quad: 'Quad', side: 'Side exit', titanium: 'Burnt titanium', twin: 'Twin stacks',
+    sport: 'Sport', bbk: 'Big brake kit', track: 'Track (low)', lifted: 'Lifted', lowered: 'Lowered', light: 'Light', dark: 'Dark', limo: 'Limo',
+    stripes: 'Racing stripes', rally: 'Rally bands', twotone: 'Two-tone', sideL: 'Side stripe',
+    paint: 'Paint', wheels: 'Wheels', tyres: 'Tyres', engineC: 'Engine', aero: 'Aero', bodywork: 'Body', tuning: 'Tuning', caliper: 'Caliper colour', livColor: 'Livery colour', colour: 'Colour',
     partsTitle: 'Parts', perfTitle: 'Performance', power: 'Power', torque: 'Torque', weight: 'Weight', downforce: 'Downforce', grip: 'Grip', hp: 'hp', dragHint: 'Drag to rotate',
   },
   fa: {
@@ -54,14 +84,19 @@ export const PART_LABELS = {
     turboOpt: 'توربو', big: 'توربوی بزرگ', lip: 'لبهٔ اردکی', wing: 'بال', gt: 'بال GT', vent: 'دریچه‌دار', scoop: 'هواگیر', hoodC: 'کاپوت', full: 'کاپوت + سقف + آیرودینامیک',
     wide: 'بدنهٔ پهن', splitter: 'اسپلیتر', race: 'مسابقه‌ای (اسپلیتر + کانارد)', bull: 'گاوگیر', diffuser: 'دیفیوزر', rack: 'باربند', lightbar: 'نوار چراغ',
     five: '۵ پره', mesh: 'توری', split: 'پره دوشاخه', dish: 'گود', steel: 'فولادی', alloy: 'آلومینیومی', p1: '+۱ اینچ', p2: '+۲ اینچ', m1: '−۱ اینچ', extra: 'خیلی پهن', wideT: 'پهن',
-    gloss: 'براق', metallic: 'متالیک', matte: 'مات',
+    gloss: 'براق', metallic: 'متالیک', matte: 'مات', satin: 'ساتن', pearl: 'صدفی',
+    intake: 'هواکش', exhaust: 'اگزوز', brakes: 'ترمز', suspension: 'جلوبندی و فنر', tint: 'دودی شیشه', livery: 'طرح بدنه',
+    cold: 'هواکش سرد', pods: 'فیلتر قارچی', dual: 'دوقلو', quad: 'چهارقلو', side: 'خروجی بغل', titanium: 'تیتانیوم سوخته', twin: 'دودکش دوقلو',
+    sport: 'اسپرت', bbk: 'ترمز بزرگ', track: 'پیست (خیلی کوتاه)', lifted: 'بلند', lowered: 'کوتاه', light: 'کم', dark: 'تیره', limo: 'لیموزینی',
+    stripes: 'نوار مسابقه', rally: 'نوار رالی', twotone: 'دو رنگ', sideL: 'نوار بغل',
+    paint: 'رنگ', wheels: 'رینگ', tyres: 'لاستیک', engineC: 'موتور', aero: 'آیرودینامیک', bodywork: 'بدنه', tuning: 'تنظیمات فنی', caliper: 'رنگ کالیپر', livColor: 'رنگ طرح', colour: 'رنگ',
     partsTitle: 'قطعات', perfTitle: 'عملکرد', power: 'قدرت', torque: 'گشتاور', weight: 'وزن', downforce: 'نیروی رو به پایین', grip: 'چسبندگی', hp: 'اسب بخار', dragHint: 'برای چرخاندن بکشید',
   },
 };
 // option label key: some option ids share a word with a slot label
 export function optionLabel(lang, slot, opt) {
   const L = PART_LABELS[lang] || PART_LABELS.en;
-  const key = slot === 'turbo' && opt === 'turbo' ? 'turboOpt' : slot === 'carbon' && opt === 'hood' ? 'hoodC' : slot === 'tyre' && opt === 'wide' ? 'wideT' : opt;
+  const key = slot === 'turbo' && opt === 'turbo' ? 'turboOpt' : slot === 'carbon' && opt === 'hood' ? 'hoodC' : slot === 'tyre' && opt === 'wide' ? 'wideT' : slot === 'livery' && opt === 'side' ? 'sideL' : opt;
   return L[key] ?? PART_LABELS.en[key] ?? opt;
 }
 
@@ -110,6 +145,23 @@ export function applyParts(p, parts, B) {
   if (parts.roof === 'scoop') { cd += 0.01; kg += 2; }
   if (parts.roof === 'none' && id === 'rally') { cd -= 0.01; kg -= 2; }
   if (parts.hood === 'scoop') { cd += 0.015; }
+  // v6: intake / exhaust (a few % torque, sound), brakes (force, unsprung kg), suspension (ride height, springs)
+  const ik = parts.intake === 'cold' ? 1.025 : parts.intake === 'pods' ? 1.035 : 1;
+  const xk = { dual: 1.015, quad: 1.025, side: 1.03, titanium: 1.035, twin: 1.02 }[parts.exhaust] || 1;
+  p.torqueCurve = p.torqueCurve.map(([r, tq]) => [r, tq * ik * xk]);
+  kg += parts.exhaust === 'titanium' ? -9 : parts.exhaust === 'quad' ? 4 : 0;
+  const bk = parts.brakes === 'sport' ? 1.12 : parts.brakes === 'bbk' ? 1.25 : 1;
+  if (p.brakeTorque) p.brakeTorque *= bk;
+  p.brakeScale = bk;
+  kg += parts.brakes === 'bbk' ? 8 : 0;
+  const susp = { sport: [-0.025, 1.15, 1.1], track: [-0.045, 1.32, 1.22], lifted: [0.045, 0.88, 0.92], lowered: [-0.03, 1.12, 1.08] }[parts.suspension];
+  p.rideDrop = 0;
+  if (susp) {
+    p.restLength = Math.max(0.12, p.restLength + susp[0]);
+    p.springK = p.springK.map((v) => v * susp[1]);
+    p.damperBump *= susp[2]; p.damperRebound *= susp[2];
+    p.rideDrop = susp[0];
+  }
   if (parts.carbon === 'hood') kg -= 9;
   if (parts.carbon === 'full') kg -= 26;
   p.clA = Math.max(0, B.clA + cl); p.cdA = B.cdA + cd;
@@ -124,7 +176,7 @@ export function applyParts(p, parts, B) {
   p.wheelInertia = B.wheelInertia * (1 + 0.05 * inch + 0.05 * tw) * (parts.rim === 'steel' ? 1.12 : parts.rim === 'mesh' || parts.rim === 'split' ? 0.95 : 1);
   kg += tw * 6 + inch * 5 + (parts.rim === 'steel' ? 10 : 0);
   // carbon lowers the CG a touch, a roof rack raises it
-  p.cgHeight = B.cgHeight - (parts.carbon === 'full' ? 0.01 : 0) + (parts.roof === 'rack' ? 0.01 : 0);
+  p.cgHeight = B.cgHeight - (parts.carbon === 'full' ? 0.01 : 0) + (parts.roof === 'rack' ? 0.01 : 0) + (p.rideDrop || 0) * 0.9;
   // mass + inertia scale
   const m0 = p.mass, m1 = Math.max(m0 * 0.85, m0 + kg);
   p.mass = m1;

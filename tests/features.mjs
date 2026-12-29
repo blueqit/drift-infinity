@@ -14,17 +14,19 @@ const res = {};
 const ok = (k, v) => { res[k] = v; console.log((v ? 'PASS ' : 'FAIL ') + k); };
 await p.addInitScript(() => { localStorage.setItem('driftinf.install.v1', 'dismissed'); }); // first-launch install guide must not cover the menu
 await p.goto('http://localhost:8080/drift-infinity/');
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 90000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage' && window.__game.frameCount > 2, null, { timeout: 90000, polling: 500 });
 // language toggle via click, persisted
 await p.click('#langBtn', { timeout: 60000 });
 ok('lang fa + rtl', await p.evaluate(() => document.documentElement.dir === 'rtl' && document.documentElement.lang === 'fa' && JSON.parse(localStorage.getItem('driftinf.settings.v1')).lang === 'fa'));
 await p.click('#langBtn', { timeout: 60000 });
 ok('lang back en', await p.evaluate(() => document.documentElement.dir === 'ltr'));
 // start free roam via real click -> audio unlock
-await p.click('button.mode[data-mode="free"]', { timeout: 60000 });
+await p.click('#startBtn', { timeout: 60000 });
+await p.click('#goBtn', { timeout: 60000 });
 ok('playing after click', await p.evaluate(() => window.__game.state === 'playing'));
 ok('audio context running', await p.evaluate(async () => { const a = window.__game.audio; for (let i = 0; i < 20 && !(a.ctx && a.ctx.state === 'running'); i++) await new Promise(r => setTimeout(r, 200)); return !!a.ctx && a.ctx.state === 'running'; }));
-ok('night headlights on (auto)', await p.evaluate(() => { const g = window.__game; g.fastForward(0.3); g.updateVisuals(0.016, g.input.poll(0.016, 0), true); return g.lightsOn && g.car3d.beams && g.car3d.beams.every(x => x.visible); }));
+{ const nl = await p.evaluate(() => { const g = window.__game; g.fastForward(0.3); g.updateVisuals(0.016, g.input.poll(0.016, 0), true); return { ok: !!(g.lightsOn && g.car3d.beams && g.car3d.beams.every(x => x.visible)), hour: g.hour, tod: g.settings.timeOfDay, night: g.sky.atmos.night, lm: g.lightsMode(), st: g.state }; });
+ok('night headlights on (auto) ' + JSON.stringify(nl), nl.ok); }
 // manual gearbox via keyboard
 await p.evaluate(() => { const g = window.__game; g.settings.transmission = 'manual'; g.placeCar(200); });
 await p.keyboard.down('KeyW');
@@ -54,19 +56,33 @@ const padOut = await p.evaluate(() => window.__game.input.poll(1 / 60, 10));
 ok('gamepad throttle/steer', padOut.throttle === 1 && padOut.steer > 0.3);
 await p.evaluate(() => { navigator.getGamepads = () => []; window.__game.input.padIndex = -1; window.__game.input.lastDevice = 'keyboard'; });
 // touch pedal pointer events
-await p.evaluate(() => { window.__game.ui.touchCapable = true; window.__game.ui.updateTouchLayout(); });
+await p.evaluate(() => { window.__game.ui.touchCapable = true; window.__game.settings.controls.pedals = 'pedals'; window.__game.ui.updateTouchLayout(); });
 const box = await p.locator('#tGas').boundingBox();
 await p.evaluate(({ x, y }) => { const el = document.getElementById('tGas'); el.setPointerCapture = () => {}; el.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y, pointerId: 5, bubbles: true })); }, { x: box.x + box.width / 2, y: box.y + box.height * 0.8 });
 const tOut = await p.evaluate(() => window.__game.input.poll(1 / 60, 10));
 await p.evaluate(() => document.getElementById('tGas').dispatchEvent(new PointerEvent('pointerup', { pointerId: 5, bubbles: true })));
 ok('touch gas pedal ' + tOut.throttle.toFixed(2), tOut.throttle > 0.5);
+// v6 analogue slider: higher on the track = more throttle
+await p.evaluate(() => { window.__game.settings.controls.pedals = 'sliders'; window.__game.ui.updateTouchLayout(); });
+const sb = await p.locator('#sGas').boundingBox();
+const sl = await p.evaluate(({ x, y0, y1 }) => {
+  const el = document.getElementById('sGas'); el.setPointerCapture = () => {}; el.hasPointerCapture = () => true;
+  el.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y0, pointerId: 6, bubbles: true }));
+  const low = window.__game.input.poll(1 / 60, 10).throttle;
+  el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y1, pointerId: 6, bubbles: true }));
+  const high = window.__game.input.poll(1 / 60, 10).throttle;
+  el.dispatchEvent(new PointerEvent('pointerup', { pointerId: 6, bubbles: true }));
+  const off = window.__game.input.poll(1 / 60, 10).throttle;
+  return { low: +low.toFixed(2), high: +high.toFixed(2), off: +off.toFixed(2) };
+}, { x: sb.x + sb.width / 2, y0: sb.y + sb.height * 0.85, y1: sb.y + sb.height * 0.1 });
+ok('touch throttle slider analogue ' + JSON.stringify(sl), sl.low > 0.05 && sl.low < 0.4 && sl.high > 0.9 && sl.off === 0);
 // only two modes, Time Attack is gone everywhere
-ok('only free + drift modes', await p.evaluate(() => { const m = [...document.querySelectorAll('.mode')].map((b) => b.dataset.mode).sort().join(','); return m === 'drift,free' && !document.body.innerHTML.includes('Time Attack') && !document.body.innerHTML.includes('تایم اتک'); }));
+ok('only free + drift modes', await p.evaluate(() => { const g = window.__game; g.ui.openSheet(); const m = [...document.querySelectorAll('#sheetBody [data-key=mode] .schip')].map((b) => b.dataset.v).sort().join(','); g.ui.hide('startSheet'); return m === 'drift,free' && !document.body.innerHTML.includes('Time Attack') && !document.body.innerHTML.includes('تایم اتک'); }));
 // RTL (Persian) + touch: the LEFT steering button must steer left (leftward yaw)
 await p.evaluate(() => { const g = window.__game; g.settings.lang = 'fa'; g.ui.applyLang(); g.settings.controls.touchMode = 'buttons'; g.ui.touchCapable = true; g.ui.updateTouchLayout(); g.startMode('free'); g.autopilot = false; });
 const lr = await p.evaluate(() => {
   const r1 = document.getElementById('tLeft').getBoundingClientRect(), r2 = document.getElementById('tRight').getBoundingClientRect();
-  const gas = document.getElementById('tGas').getBoundingClientRect(), brk = document.getElementById('tBrake').getBoundingClientRect();
+  const sl = window.__game.settings.controls.pedals === 'sliders'; const gas = document.getElementById(sl ? 'sGas' : 'tGas').getBoundingClientRect(), brk = document.getElementById(sl ? 'sBrake' : 'tBrake').getBoundingClientRect();
   return { leftX: r1.left, rightX: r2.left, gasX: gas.left, brakeX: brk.left, W: innerWidth, dir: document.documentElement.dir };
 });
 ok('fa: ◀ is left of ▶, pedals bottom-right (brake left of gas) ' + JSON.stringify(lr), lr.dir === 'rtl' && lr.leftX < lr.rightX && lr.rightX < lr.W * 0.4 && lr.gasX > lr.W * 0.6 && lr.brakeX < lr.gasX);
@@ -130,28 +146,26 @@ ok('minimap renders', await p.evaluate(() => { const g = window.__game; g.ui.dra
 // drift scoring -> best drift saved on quit
 await p.evaluate(() => { const g = window.__game; g.ui.hide('results'); g.startMode('drift'); g.autopilot = true; g.ai.drift = true; g.ai.maxSpeed = 38; for (let i = 0; i < 12; i++) g.fastForward(5); });
 const dr = await p.evaluate(() => { const g = window.__game; const tot = g.drift.total; document.getElementById('quitBtn').click(); return { tot, best: JSON.parse(localStorage.getItem('driftinf.best.v1') || 'null'), state: g.state }; });
-ok('drift score + best ' + JSON.stringify(dr), dr.tot > 0 && dr.best && dr.best.drift >= dr.tot && dr.state === 'menu');
+ok('drift score + best ' + JSON.stringify(dr), dr.tot > 0 && dr.best && dr.best.drift >= dr.tot && dr.state === 'garage');
 // ---- v3: vehicles, interiors, rpm needle in game, glare fix, traffic ----
 const veh = await p.evaluate(async () => {
-  const g = window.__game; g.startMode('free');
-  g.ui.openGarage();
-  const cards = [...document.querySelectorAll('#vehicleCards .vcard')].map((c) => c.dataset.vehicle);
-  const out = { cards, per: {} };
+  const g = window.__game; g.toGarage();
+  const out = { cards: [], per: {} };
   for (const id of ['truck', 'rally', 'muscle', 'suv', 'supercar']) {
-    document.querySelector(`#vehicleCards .vcard[data-vehicle="${id}"]`).click();
-    g.ui.hide('garage'); g.closeGarage(); g.resume();
+    g.switchVehicle(id); out.cards.push(document.getElementById('ghCarName').textContent && id);
+    g.startMode('free');
     g.rig.setMode('cockpit'); g.updateCameraVisibility();
     g.fastForward(0.5);
     g.updateVisuals(0.05, g.input.poll(0.05, 0), true);
     const ang = g.cockpit.needleFor('tach');
     out.per[id] = { model: g.car3d.id, phys: g.vehicle.p.vehicle, eye: g.cockpit.eye.toArray().map((x) => +x.toFixed(2)), dials: g.cockpit.dials.length, ang: +ang.toFixed(3), tachMax: g.cockpit.tach.max,
       tune: g.tune.vehicle, saved: JSON.parse(localStorage.getItem('driftinf.settings.v1')).vehicle };
-    g.ui.openGarage();
+    g.toGarage();
   }
-  g.ui.hide('garage'); g.closeGarage(); g.resume();
+  g.startMode('free');
   return out;
 });
-ok('garage has 5 vehicle cards ' + veh.cards.join(','), veh.cards.length === 5);
+ok('garage steps through 5 vehicles ' + veh.cards.join(','), veh.cards.length === 5);
 ok('each vehicle: own model, physics, interior, tach ' + JSON.stringify(veh.per), Object.entries(veh.per).every(([id, v]) => v.model === id && v.phys === id && v.tune === id && v.saved === id && v.dials >= 1 && Number.isFinite(v.ang))
   && new Set(Object.values(veh.per).map((v) => v.eye.join())).size === 5 && veh.per.truck.tachMax <= 3000 && veh.per.supercar.tachMax >= 8000);
 const needle = await p.evaluate(() => {
@@ -210,42 +224,61 @@ ok('traffic spawns, collides softly, despawns ' + JSON.stringify(tr), tr.n0 >= 3
 const NAMES = /simorgh|alborz|kavir|rostam|سیمرغ|البرز|رستم/i, GNAMES = /simorgh|alborz|kavir|rostam|damavand|سیمرغ|البرز|کویر|رستم|دماوند/i;
 const labels = await p.evaluate(async () => {
   const g = window.__game; const out = {};
+  g.toGarage();
   for (const lang of ['fa', 'en']) {
-    g.settings.lang = lang; g.ui.applyLang(); g.ui.openGarage();
-    out[lang] = { cards: [...document.querySelectorAll('#vehicleCards .vcard')].map((c) => [c.dataset.vehicle, c.querySelector('b').textContent]), head: document.getElementById('carName').textContent, all: document.getElementById('garage').textContent };
-    g.ui.hide('garage'); g.closeGarage();
+    g.settings.lang = lang; g.ui.applyLang();
+    const cards = [];
+    for (const id of ['supercar', 'truck', 'rally', 'muscle', 'suv']) { g.switchVehicle(id); g.ui.refreshGarage(); cards.push([id, document.getElementById('ghCarName').textContent]); }
+    out[lang] = { cards, head: document.getElementById('ghCarName').textContent, all: document.getElementById('garageHome').textContent };
   }
-  g.settings.lang = 'en'; g.ui.applyLang(); g.resume();
+  g.switchVehicle('supercar');
+  g.settings.lang = 'en'; g.ui.applyLang(); g.startMode('free');
   return out;
 });
 const TYPES = { fa: { supercar: 'سوپراسپرت', truck: 'کامیون', rally: 'رالی', muscle: 'ماسل', suv: 'شاسی‌بلند' }, en: { supercar: 'Supercar', truck: 'Truck', rally: 'Rally', muscle: 'Muscle', suv: 'SUV' } };
 ok('garage shows vehicle type only (fa+en) ' + JSON.stringify({ fa: labels.fa.cards, en: labels.en.cards, head: [labels.fa.head, labels.en.head] }),
-  ['fa', 'en'].every((l) => labels[l].cards.length === 5 && labels[l].cards.every(([id, txt]) => txt === TYPES[l][id]) && labels[l].head.startsWith(TYPES[l].supercar) && !GNAMES.test(labels[l].all))
+  ['fa', 'en'].every((l) => labels[l].cards.length === 5 && labels[l].cards.every(([id, txt]) => txt === TYPES[l][id]) && labels[l].head.startsWith(TYPES[l].suv) && !GNAMES.test(labels[l].all))
   && !NAMES.test(await p.evaluate(() => document.body.innerText)));
 // traffic toggle through the real Settings > Gameplay select, while driving
 const tt = await p.evaluate(() => {
-  const g = window.__game; g.startMode('free'); g.autopilot = true; g.pause();
-  g.ui.openSettings(); g.ui.setTab = 'gameplay'; g.ui.buildSettings();
-  const sel = [...document.querySelectorAll('#settings select')].find((x) => [...x.options].some((o) => o.value === 'normal'));
+  const g = window.__game; g.toGarage();
   const out = [];
   for (const v of ['normal', 'off', 'low', 'off']) {
-    sel.value = v; sel.dispatchEvent(new Event('change'));
-    g.resume(); let st; for (let i = 0; i < 30; i++) { st = g.fastForward(0.15); g.updateVisuals(0.15, g.input.poll(0.15, 0), true); } g.pause(); // traffic advances with the rendered frame
+    g.toGarage(); g.ui.openSheet();
+    document.querySelector(`#sheetBody [data-key=traffic] .schip[data-v="${v}"]`).click();
+    document.getElementById('goBtn').click(); g.autopilot = true;
+    let st; for (let i = 0; i < 30; i++) { st = g.fastForward(0.15); g.updateVisuals(0.15, g.input.poll(0.15, 0), true); }
     out.push({ v, saved: JSON.parse(localStorage.getItem('driftinf.settings.v1')).traffic, active: g.traffic.cars.filter((c) => c.active).length, finite: st.finite });
   }
-  g.ui.hide('settings'); g.resume(); g.autopilot = false; g.toMenu();
+  g.autopilot = false; g.toGarage();
   return out;
 });
-ok('traffic toggle via settings (normal/off/low/off) ' + JSON.stringify(tt), tt.every((x) => x.saved === x.v && x.finite) && tt[0].active > 0 && tt[1].active === 0 && tt[3].active === 0);
+ok('traffic via the start sheet (heavy/off/light/off) ' + JSON.stringify(tt), tt.every((x) => x.saved === x.v && x.finite) && tt[0].active > 0 && tt[1].active === 0 && tt[3].active === 0);
+// v6: one-way road: all traffic drives with the player, lane arrows on
+const ow = await p.evaluate(() => {
+  const g = window.__game; g.toGarage(); g.ui.openSheet();
+  document.querySelector('#sheetBody [data-key=traffic] .schip[data-v="normal"]').click();
+  document.querySelector('#sheetBody [data-key=road] .schip[data-v="oneway"]').click();
+  document.getElementById('goBtn').click(); g.autopilot = true;
+  for (let i = 0; i < 40; i++) { g.fastForward(0.15); g.updateVisuals(0.15, g.input.poll(0.15, 0), true); }
+  const cars = g.traffic.cars.filter((c) => c.active);
+  const r = { n: cars.length, dirs: [...new Set(cars.map((c) => c.dir))], lanes: [...new Set(cars.map((c) => Math.sign(c.lane)))], arrows: window.__U ? window.__U.uOneWay.value : null, saved: g.settings.road };
+  g.autopilot = false; g.toGarage(); g.ui.openSheet();
+  document.querySelector('#sheetBody [data-key=road] .schip[data-v="twoway"]').click();
+  document.querySelector('#sheetBody [data-key=traffic] .schip[data-v="off"]').click();
+  document.getElementById('goBtn').click(); g.toGarage();
+  return r;
+});
+ok('one-way road: traffic one direction ' + JSON.stringify(ow), ow.n > 0 && ow.dirs.length === 1 && ow.dirs[0] === 1 && ow.saved === 'oneway');
 // settings persistence across reload
 await p.evaluate(() => { const g = window.__game; g.settings.units = 'mph'; g.saveSettings(); });
 await p.reload({ timeout: 180000 });
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu', null, { timeout: 90000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage', null, { timeout: 90000, polling: 500 });
 ok('settings persisted (incl. vehicle)', await p.evaluate(() => window.__game.settings.units === 'mph' && window.__game.settings.transmission === 'auto' && window.__game.settings.seed === 31337 && window.__game.car3d.id === 'supercar'));
 // legacy named vehicle ids saved by pre-release v3 builds migrate to generic ids
 await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('driftinf.settings.v1')); s.vehicle = 'Kavir R'; localStorage.setItem('driftinf.settings.v1', JSON.stringify(s)); localStorage.setItem('driftinf.tune.v1.alborz', JSON.stringify({ vehicle: 'alborz', paint: '#123456' })); localStorage.removeItem('driftinf.tune.v1.truck'); });
 await p.reload({ timeout: 180000 });
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu', null, { timeout: 90000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage', null, { timeout: 90000, polling: 500 });
 const mg = await p.evaluate(() => { const g = window.__game; const t = JSON.parse(localStorage.getItem('driftinf.tune.v1.truck') || 'null'); const r = { vehicle: g.settings.vehicle, model: g.car3d.id, saved: JSON.parse(localStorage.getItem('driftinf.settings.v1')).vehicle, truckTune: t && t.vehicle + ' ' + t.paint, oldKey: localStorage.getItem('driftinf.tune.v1.alborz') }; g.switchVehicle('supercar'); return r; });
 ok('legacy vehicle ids migrate ' + JSON.stringify(mg), mg.vehicle === 'rally' && mg.model === 'rally' && mg.saved === 'rally' && mg.truckTune === 'truck #123456' && mg.oldKey === null);
 console.log('ERRORS:', errs.length ? '\n' + errs.join('\n') : 'none');

@@ -74,7 +74,9 @@ const audit = (rootSel, label) => p.evaluate(({ rootSel, safe, label }) => {
       if (safe && interactive && (r.left < safe.left - 1 || r.right > W - safe.right + 1 || r.top < safe.top - 1 || r.bottom > H - safe.bottom + 1)) issues.push('unsafe-area ' + name + ' ' + [r.left, r.top, r.right, r.bottom].map(Math.round));
     } else {
       const sr = sc.getBoundingClientRect();
-      if (r.left < sr.left - 1 || r.right > sr.right + 1) issues.push('h-clipped-in-scroller ' + name);
+      // a horizontal strip (category tabs, chips) may clip its items: it scrolls sideways
+      const hScroll = /(auto|scroll)/.test(getComputedStyle(sc).overflowX) && sc.scrollWidth > sc.clientWidth + 1;
+      if (!hScroll && (r.left < sr.left - 1 || r.right > sr.right + 1)) issues.push('h-clipped-in-scroller ' + name);
     }
     if (hasText(el)) {
       const cs = getComputedStyle(el);
@@ -133,7 +135,7 @@ const ff = (s) => p.evaluate((s) => window.__game.fastForward(s), s);
 
 await p.addInitScript(() => { localStorage.setItem('driftinf.install.v1', 'dismissed'); }); // first-launch install guide must not cover the menu
 await p.goto('http://localhost:8080/drift-infinity/');
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 110000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage' && window.__game.frameCount > 2, null, { timeout: 110000, polling: 500 });
 await p.addStyleTag({ content: '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}' });
 const env = await p.evaluate(() => ({ dir: document.documentElement.dir, lang: document.documentElement.lang, touchUI: document.getElementById('hud').classList.contains('touch-ui'), sat: getComputedStyle(document.documentElement).getPropertyValue('--sal') }));
 ok(`${dev}/${lang} boots: dir=${env.dir} touchUI=${env.touchUI} safeAreaEmulated=${safeEmulated}`, env.dir === (lang === 'fa' ? 'rtl' : 'ltr') && env.touchUI === touch);
@@ -152,8 +154,13 @@ if (dev === 'portrait') {
 }
 
 if (UI) {
-await report('#menu', 'menu');
-await shot('menu');
+await report('#garageHome', 'garage-home');
+await shot('garage-home');
+// v6 customize panel + start sheet layouts
+await tap('#customBtn'); await report('#custom', 'customize'); if (dev !== 'desktop') await shot('customize');
+await p.evaluate(() => window.__game.ui.selectCat('wheels')); await report('#custom', 'customize[wheels]');
+await tap('#custDone');
+await tap('#startBtn'); await report('#startSheet', 'start-sheet'); await shot('start-sheet'); await tap('#startSheet [data-close]');
 
 // settings: every tab
 await tap('#settingsBtn');
@@ -167,16 +174,15 @@ for (const i of tabs) {
 }
 await tap('#settings [data-close]');
 ok('settings closes', await p.evaluate(() => !document.getElementById('settings').classList.contains('show')));
-await tap('#aboutBtn'); await report('#about', 'about'); await tap('#about [data-close]');
-await tap('#garageBtn'); await report('#garage', 'garage'); await tap('#garage [data-close]');
-ok('back on menu', await p.evaluate(() => window.__game.state === 'menu' && document.getElementById('menu').classList.contains('show')));
+await p.evaluate(() => window.__game.ui.show('about')); await report('#about', 'about'); await tap('#about [data-close]');
+ok('back on garage home', await p.evaluate(() => window.__game.state === 'garage' && document.getElementById('garageHome').classList.contains('show')));
 
 }
 if (GAME) {
 // ---- free mode ----
 await p.evaluate(() => document.getElementById('rotate').classList.remove('audit-off'));
-await p.evaluate(() => { const b = document.querySelector('.mode[data-mode="free"]'); b.click(); }); // the rotate prompt covers the menu in portrait
-await p.waitForFunction(() => window.__game.state !== 'menu', null, { timeout: 30000 });
+await p.evaluate(() => { const g = window.__game; g.ui.openSheet(); g.ui.sheet.mode = 'free'; document.getElementById('goBtn').click(); }); // the rotate prompt covers the garage in portrait
+await p.waitForFunction(() => window.__game.state !== 'garage', null, { timeout: 30000 });
 await portraitStart();
 await p.evaluate(() => { const g = window.__game; g.autopilot = false; g.placeCar(220, 0); });
 await ff(0.3);
@@ -191,11 +197,14 @@ if (touch) {
   const yl = await yawWhile(() => touchDown(L.x, L.y), touchUp);
   const yr = await yawWhile(() => touchDown(R.x, R.y), touchUp);
   ok(`touch ◀ steers left / ▶ right`, yl.yaw > 0.05 && yr.yaw < -0.05 && yl.steer < 0 && yr.steer > 0, `yawL=${yl.yaw.toFixed(2)} yawR=${yr.yaw.toFixed(2)} steerL=${yl.steer.toFixed(2)} steerR=${yr.steer.toFixed(2)}`);
-  const G = await center('#tGas'), B = await center('#tBrake');
+  // v6: analogue sliders are the default (finger height = amount); classic pedals otherwise
+  const sl = await p.evaluate(() => document.getElementById('hud').classList.contains('pedal-sliders'));
+  const G = await center(sl ? '#sGas' : '#tGas'), B = await center(sl ? '#sBrake' : '#tBrake');
+  if (sl) { G.y = G.bb.y + G.bb.height * 0.12; B.y = B.bb.y + B.bb.height * 0.12; }
   const vw = await p.evaluate(() => ({ w: innerWidth, h: innerHeight }));
   ok('pedals bottom-right, brake left of gas', G.x > vw.w * 0.55 && B.x < G.x && G.bb.y + G.bb.height > vw.h * 0.6);
   await p.evaluate(() => { const g = window.__game; g.placeCar(220, 0); g.fastForward(0.2); });
-  await touchDown(G.x, G.y + G.bb.height * 0.3);
+  await touchDown(G.x, sl ? G.y : G.y + G.bb.height * 0.3);
   const thr = await p.evaluate(() => { const g = window.__game; g.fastForward(2); return { t: g.lastInput.throttle, v: g.vehicle.speed }; });
   await touchUp();
   ok('touch gas accelerates', thr.t > 0.5 && thr.v > 3, `throttle=${thr.t.toFixed(2)} v=${(thr.v * 3.6).toFixed(0)}km/h`);
@@ -254,11 +263,11 @@ if (await p.evaluate(() => window.__game.state === 'playing')) {
   if (touch) await tap('#pauseBtn'); else await p.keyboard.press('Escape');
   await ff(0.02);
   await tap('#quitBtn');
-  ok('quit to menu', await p.evaluate(() => window.__game.state === 'menu'));
+  ok('quit to menu', await p.evaluate(() => window.__game.state === 'garage'));
 }
 await p.evaluate(() => document.getElementById('rotate').classList.remove('audit-off'));
-await p.evaluate(() => document.querySelector('.mode[data-mode="drift"]').click());
-await p.waitForFunction(() => window.__game.state !== 'menu', null, { timeout: 30000 });
+await p.evaluate(() => { const g = window.__game; g.ui.openSheet(); g.ui.sheet.mode = 'drift'; document.getElementById('goBtn').click(); });
+await p.waitForFunction(() => window.__game.state !== 'garage', null, { timeout: 30000 });
 await portraitStart();
 const dm = await p.evaluate(() => { const g = window.__game; g.autopilot = true; g.ai.drift = true; g.ai.maxSpeed = 36; g.fastForward(12); g.autopilot = false; return { mode: g.mode, total: g.drift.total }; });
 { const f0 = await p.evaluate(() => window.__game.frameCount); await p.waitForFunction((f0) => window.__game.frameCount > f0 + 1, f0, { timeout: 30000, polling: 100 }); }
@@ -286,11 +295,11 @@ if (touch) {
 
 // language toggle round trip from the menu
 await p.evaluate(() => { document.getElementById('quitBtn').click(); });
-await p.evaluate(() => { const g = window.__game; if (g.state !== 'menu') g.toMenu(); });
+await p.evaluate(() => { const g = window.__game; if (g.state !== 'garage') g.toGarage(); });
 await tap('#langBtn');
 const flipped = await p.evaluate(() => document.documentElement.dir);
 ok('language toggle flips direction', flipped === (lang === 'fa' ? 'ltr' : 'rtl'));
-await report('#menu', 'menu(after toggle)');
+await report('#garageHome', 'garage(after toggle)');
 await tap('#langBtn');
 
 }

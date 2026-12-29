@@ -167,6 +167,56 @@ export function buildParts(ctx) {
   }
 }
 
+// v6 exhaust tips (stock tips are drawn by the builders)
+let TITAN = null;
+function titanMat() {
+  if (!TITAN) {
+    TITAN = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.24, metalness: 1 });
+    // heat-blued titanium: straw -> purple -> blue along the tip
+    TITAN.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTz;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTz = position.z;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTz;').replace('#include <color_fragment>', `#include <color_fragment>
+        float k = clamp(vTz * 6.0 + 0.5, 0.0, 1.0);
+        vec3 c = mix(vec3(0.75, 0.6, 0.35), vec3(0.45, 0.28, 0.62), smoothstep(0.0, 0.5, k));
+        c = mix(c, vec3(0.2, 0.38, 0.8), smoothstep(0.5, 1.0, k));
+        diffuseColor.rgb = c;`);
+    };
+    TITAN.customProgramCacheKey = () => 'titan';
+  }
+  return TITAN;
+}
+export function buildExhaust(ctx) {
+  const { body, S, add, parts: PT, ext: E, probe: P } = ctx;
+  const ex = PT.exhaust;
+  if (!ex || ex === 'stock' || ctx.vehicleId === 'truck' || !E || !E.rear) return;
+  ctx.exhausts.length = 0;
+  const y = E.rear.y + (ctx.vehicleId === 'supercar' ? 0.11 : 0.03);
+  const hw = E.hw ? E.hw(E.rear.z + 0.2) : 0.85;
+  const tip = (x, yy, r, len, mat, oval = 1) => {
+    const z = P.back(x, yy, E.rear.z).p.z;
+    const g = cylZ(r, r * 1.06, len, 22, true); g.scale(oval, 1, 1);
+    add(g, mat, x, yy, z + len * 0.3);
+    const inner = new THREE.CircleGeometry(r * 0.86, 16).rotateY(Math.PI); inner.scale(oval, 1, 1);
+    add(inner, S.exhaust, x, yy, z + len * 0.42);
+    add(new THREE.TorusGeometry(r * 0.97, r * 0.07, 6, 22).scale(oval, 1, 1), mat, x, yy, z - len * 0.2);
+    ctx.exhausts.push([x, yy, z - len * 0.25, 0, 0, -1, r]);
+  };
+  if (ex === 'dual') for (const s of [1, -1]) tip(s * hw * 0.55, y, 0.045, 0.16, S.chrome);
+  else if (ex === 'quad') for (const s of [1, -1]) for (const d of [-0.06, 0.06]) tip(s * hw * 0.55 + d, y, 0.036, 0.15, S.chrome);
+  else if (ex === 'titanium') for (const s of [1, -1]) tip(s * hw * 0.5, y, 0.05, 0.2, titanMat(), 1.35);
+  else if (ex === 'side') {
+    for (const s of [1, -1]) {
+      const z = ctx.L.zr + ctx.L.R + 0.18;
+      const h = P.side(s, y - 0.02, z);
+      const x = h.p.x - s * 0.04;
+      const g = cylX(0.04, 0.044, 0.2, 18, true);
+      add(g, S.chrome, x + s * 0.04, y - 0.04, z, 0, s * 0.35, 0);
+      add(new THREE.CircleGeometry(0.035, 14).rotateY(s * Math.PI / 2), S.exhaust, x + s * 0.14, y - 0.04, z + 0.03);
+      ctx.exhausts.push([x + s * 0.15, y - 0.04, z + 0.04, s, 0, 0, 0.04]);
+    }
+  }
+}
+
 // wheel options -> wheel spec for makeWheel
 export function wheelSpec(W, parts, vehicleId) {
   const out = { ...W };
@@ -174,6 +224,7 @@ export function wheelSpec(W, parts, vehicleId) {
   out.rimR = Math.min(W.R - 0.05, W.rimR + inch * 0.0127);
   const tw = parts.tyre === 'wide' ? 1 : parts.tyre === 'extra' ? 2 : 0;
   out.w = W.w + tw * 0.022; if (W.wr) out.wr = W.wr + tw * 0.022;
+  out.brake = parts.brakes === 'sport' ? 1 : parts.brakes === 'bbk' ? 2 : 0;
   const r = parts.rim;
   if (r && r !== 'stock') {
     if (vehicleId === 'truck') { out.rimMat = 'rim'; }

@@ -3,7 +3,7 @@ const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-un
 const p = await (await b.newContext({ viewport: { width: 640, height: 360 } })).newPage();
 await p.addInitScript(() => { localStorage.setItem('driftinf.settings.v1', JSON.stringify({ preset: 'custom', seed: 777, timeOfDay: 'day', gfx: { resScale: 0.5, drawDist: 700, treeDist: 300, treeDensity: 0.6, shadows: false, shadowRes: 1024, post: false, bloom: false, ssao: false, msaa: 0, particles: 80, mirrors: false, physicsHz: 240, detail: 0.6 } })); });
 await p.goto('http://localhost:8080/drift-infinity/');
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 80000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage' && window.__game.frameCount > 2, null, { timeout: 80000, polling: 500 });
 const r = await p.evaluate(async () => {
   const g = window.__game;
   const T = {};

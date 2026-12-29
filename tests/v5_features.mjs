@@ -32,7 +32,7 @@ async function open(dev, settings, init) {
     if (init) { try { Object.defineProperty(navigator, init.k, { get: () => init.v }); } catch (e) { /* ignore */ } }
   }, [settings, init]);
   await p.goto(URL);
-  await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 1, null, { timeout: 300000, polling: 500 });
+  await p.waitForFunction(() => window.__game && window.__game.state === 'garage' && window.__game.frameCount > 1, null, { timeout: 300000, polling: 500 });
   return { ctx, p };
 }
 const S = (g) => ({ preset: g.settings.preset, gfx: g.settings.gfx, pr: g.renderer.getPixelRatio(), v: g.settings.v });
@@ -50,7 +50,7 @@ for (const [name, dev, init, want] of [['iPhone', IPHONE, null, 'low'], ['Androi
 {
   const { ctx, p } = await open(IPHONE, { v: 4, preset: 'high', autoQuality: true, lang: 'en', seed: 4242, traffic: 'low' });
   const r = await p.evaluate(() => { const g = window.__game; return { preset: g.settings.preset, v: g.settings.v, shaderQ: g.settings.gfx.shaderQ, saved: JSON.parse(localStorage.getItem('driftinf.settings.v1')).v }; });
-  check('v4 auto High on a phone migrates to Low (v6)', r.preset === 'low' && r.v === 6 && r.shaderQ === 1 && r.saved === 6, JSON.stringify(r));
+  check('v4 auto High on a phone migrates to Low (v6)', r.preset === 'low' && r.v >= 6 && r.shaderQ === 1 && r.saved >= 6, JSON.stringify(r));
   await ctx.close();
 }
 {

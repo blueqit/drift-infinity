@@ -12,7 +12,7 @@ import { NeedleDamper, needleAngle, tachRange, DIAL_START, DIAL_SWEEP } from './
 import { clamp, lerp } from '../util.js';
 
 const fa = (s) => String(s).replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
-const WIPE_BINS = 24;
+const WIPE_BINS = 64;
 const TH0 = 0.07, TH1 = 1.78;
 
 // ------------------------------------------------------------ interior specs
@@ -38,7 +38,7 @@ export const INTERIOR = {
     console: { w: 0.26, h: 0.26, z0: 0.25, z1: -0.7, y: -0.08 }, shifter: 'hpattern', door: 0.74,
   },
   suv: {
-    eye: [0.4, 0.79, -0.27], hood: [0, 0.78, 1.0], speedMax: [260, 160], theme: 'digital', trim: 0x2ec4b6,
+    eye: [0.4, 0.83, -0.27], hood: [0, 0.78, 1.0], speedMax: [260, 160], theme: 'digital', trim: 0x2ec4b6,
     dash: { z: 0.4, top: 0.52, low: 0.12, width: 1.66, depth: 0.55 }, cluster: { style: 'digital', pos: [0.4, 0.525, 0.385], tilt: -0.28, hood: true },
     wheel: { pos: [0.4, 0.4, 0.08], tilt: -0.38, R: 0.19, style: 'suv' }, seat: { x: 0.4, y: 0.1, z: -0.48, style: 'comfort' },
     console: { w: 0.32, h: 0.34, z0: 0.35, z1: -0.7, y: 0.12 }, shifter: 'selector', door: 0.84,
@@ -128,50 +128,93 @@ function needleMesh(len, width, color) {
   return g;
 }
 
-// windscreen rain overlay shader (drops + wiper-cleared areas)
+// v6 windscreen water (ideas from the minus-34 rally reference: glass-plane
+// coordinates, a per-angle "last wiped" history for each blade, drops that
+// build up again after a pass, a short-lived smear following the rubber with
+// fine radial streak lines, beads left at the edges of the swept arcs).
+// q = (x, s): car-space x and arc length up the glass from its foot.
 const RAIN_VERT = 'varying vec2 vQ; varying vec3 vViewPosition; void main(){ vQ = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); vViewPosition = mv.xyz; gl_Position = projectionMatrix * mv; }';
 const RAIN_FRAG = /* glsl */ `
-uniform float uRainW, uTimeW, uSpeedW, uLightW, uNightW; uniform float uWipe[${WIPE_BINS * 2}];
-uniform vec2 uPiv0, uPiv1; uniform float uLen0, uLen1;
+uniform float uRainW, uTimeW, uSpeedW, uLightW, uNightW, uTintW; uniform float uWipe[${WIPE_BINS * 2}];
+uniform vec2 uPiv0, uPiv1; uniform vec2 uR0, uR1; uniform vec3 uSkyW, uGroundW;
 varying vec2 vQ; varying vec3 vViewPosition;
 ${NOISE_GLSL}
-float lastWipe(vec2 q, vec2 piv, float L, int w){
+// last time a blade passed this point (-1e5: never; outside its arc)
+float lastWipe(vec2 q, vec2 piv, vec2 rr, int w, out float edge){
   vec2 rel = q - piv; float r = length(rel);
-  if (r < 0.07 || r > L) return -1e5;
   float th = atan(rel.y, -rel.x);
-  if (th < ${TH0.toFixed(3)} || th > ${TH1.toFixed(3)}) return -1e5;
+  edge = 0.0;
+  if (r < rr.x - 0.03 || r > rr.y + 0.03 || th < ${TH0.toFixed(3)} - 0.06 || th > ${TH1.toFixed(3)} + 0.06) return -1e5;
+  // edges of the swept arc collect a band of beads (outer stop, tip, inner end)
+  edge = max(max(smoothstep(0.03, 0.0, abs(r - rr.y)), smoothstep(0.025, 0.0, abs(r - rr.x))), smoothstep(0.05, 0.0, abs(th - ${TH1.toFixed(3)})) * step(rr.x, r) * step(r, rr.y));
+  if (r < rr.x || r > rr.y || th < ${TH0.toFixed(3)} || th > ${TH1.toFixed(3)}) return -1e5;
   int b = int(clamp((th - ${TH0.toFixed(3)}) / ${(TH1 - TH0).toFixed(3)} * ${WIPE_BINS.toFixed(1)}, 0.0, ${(WIPE_BINS - 1).toFixed(1)}));
   return uWipe[w * ${WIPE_BINS} + b];
 }
+// streak lines left by the rubber: fine arcs (constant radius) with a broken, uneven load
+float streaks(vec2 q, vec2 piv, float seed){
+  vec2 rel = q - piv; float r = length(rel); float th = atan(rel.y, -rel.x);
+  float lines = vnoise(vec2(r * 820.0, seed)) * 0.6 + vnoise(vec2(r * 260.0, seed + 3.0)) * 0.4;
+  float broken = smoothstep(0.35, 0.75, vnoise(vec2(th * 9.0 + seed, r * 30.0)));
+  return smoothstep(0.55, 0.85, lines) * (0.35 + 0.65 * broken);
+}
 void main(){
   vec2 q = vQ;
-  float lw = max(lastWipe(q, uPiv0, uLen0, 0), lastWipe(q, uPiv1, uLen1, 1));
+  float e0, e1;
+  float w0 = lastWipe(q, uPiv0, uR0, 0, e0), w1 = lastWipe(q, uPiv1, uR1, 1, e1);
+  float lw = max(w0, w1);
   float age = uTimeW - lw;
-  float density = 1.0 - exp(-age * uRainW * 0.9);
-  vec3 col = vec3(0.0); float alpha = 0.0;
-  // at night a drop only catches a faint glint (no bright sparkles)
-  float glint = uLightW * (1.0 - 0.75 * uNightW);
-  for (int l = 0; l < 2; l++) {
-    float sc = l == 0 ? 0.026 : 0.017;
-    vec2 qq = q + vec2(0.0, uTimeW * uSpeedW * 0.004 * float(1 - l));
+  float edge = max(e0, e1);
+  float light = uLightW * (1.0 - 0.7 * uNightW);
+  vec3 sky = uSkyW * light, gnd = uGroundW * light;
+  vec4 acc = vec4(0.0);
+  // ---- drops: three sizes; each cell's drop lands at its own time after the last pass
+  float fill = 4.5 / max(uRainW, 0.05); // seconds for the glass to fill up again after a pass
+  for (int l = 0; l < 3; l++) {
+    float sc = l == 0 ? 0.011 : l == 1 ? 0.021 : 0.038;
+    float fl = float(l);
+    // big drops creep up the glass with the airflow once the car is moving
+    float creep = l == 2 ? uTimeW * clamp(uSpeedW - 8.0, 0.0, 30.0) * 0.0012 : 0.0;
+    vec2 qq = q + vec2(0.0, -creep);
     vec2 cell = floor(qq / sc), f = fract(qq / sc) - 0.5;
-    float h = dhash12(cell + float(l) * 17.0);
-    if (h > density * (l == 0 ? 0.5 : 0.38)) continue;
-    vec2 o = (vec2(dhash12(cell + 3.3), dhash12(cell + 7.7)) - 0.5) * 0.6;
-    float rad = 0.12 + 0.17 * dhash12(cell + 11.0);
+    float h = dhash12(cell + fl * 31.7);
+    float tLand = h * h * fill * (1.0 + fl * 0.6) + 0.15;
+    float dens = l == 0 ? 0.5 : l == 1 ? 0.42 : 0.2;
+    if (dhash12(cell + 5.1 + fl) > dens + edge * 0.5) continue;
+    if (age < tLand) continue;
+    vec2 o = (vec2(dhash12(cell + 3.3), dhash12(cell + 7.7)) - 0.5) * 0.5;
+    float grow = clamp((age - tLand) / (fill * 1.5), 0.0, 1.0);
+    float rad = (0.16 + 0.2 * dhash12(cell + 11.0)) * (0.7 + 0.3 * grow) * (1.0 + edge * 0.4);
     vec2 d = (f - o) / rad;
-    d.y *= 1.0 + uSpeedW * 0.01;
-    float r = length(d);
-    if (r < 1.0) {
-      float rim = smoothstep(0.55, 1.0, r);
-      float hl = smoothstep(0.35, 0.0, length(d - vec2(-0.3, 0.35)));
-      vec3 c = mix(vec3(0.015, 0.02, 0.025), vec3(0.42, 0.46, 0.5) * glint, 0.12 + 0.45 * rim) + hl * glint * 0.5;
-      float a = (0.24 + 0.28 * rim) * smoothstep(1.0, 0.85, r);
-      col = mix(col, c, a); alpha = max(alpha, a);
-    }
+    d.x *= 1.0 + 0.25 * (dhash12(cell + 2.0) - 0.5);
+    if (l == 2) d.y *= 1.0 - 0.35 * clamp(uSpeedW / 30.0, 0.0, 1.0) * sign(d.y) ;
+    float r2 = dot(d, d);
+    if (r2 >= 1.0) continue;
+    // a water lens: shows the world upside down (sky at its bottom, ground at its top),
+    // dark meniscus at the rim, a small specular glint
+    float nz = sqrt(1.0 - r2);
+    vec3 lens = mix(gnd, sky, smoothstep(0.6, -0.6, d.y));
+    float rim = smoothstep(0.55, 1.0, sqrt(r2));
+    vec3 c = lens * (0.85 + 0.3 * nz) * (1.0 - 0.45 * rim);
+    float spec = pow(max(0.0, dot(normalize(vec3(d * 0.9, nz)), normalize(vec3(-0.35, 0.55, 0.75)))), 40.0);
+    c += vec3(1.0) * spec * (0.9 * light + 0.15);
+    float a = (0.2 + 0.42 * rim) * smoothstep(1.0, 0.86, sqrt(r2)) * (l == 0 ? 0.7 : 1.0);
+    acc.rgb = mix(acc.rgb, c, a); acc.a = max(acc.a, a);
   }
-  float film = density * 0.05 * uRainW;
-  gl_FragColor = vec4(col + vec3(0.5, 0.55, 0.6) * glint * film, max(alpha, film) * smoothstep(0.0, 0.05, uRainW));
+  // ---- smear behind the rubber: bright fresh film, then fine streak arcs that fade
+  if (lw > -1e4) {
+    float st = max(w0 > -1e4 ? streaks(q, uPiv0, 1.0) : 0.0, w1 > -1e4 ? streaks(q, uPiv1, 7.0) : 0.0);
+    float fresh = exp(-age * 5.0);
+    float smear = fresh * 0.13 + exp(-age * 0.9) * st * 0.14 + st * 0.03;
+    smear *= smoothstep(0.0, 0.15, uRainW + 0.1 * st);
+    vec3 sc2 = mix(sky, vec3(0.85), 0.3) * (0.5 + 0.7 * fresh);
+    acc.rgb = mix(acc.rgb, sc2, smear * (1.0 - acc.a)); acc.a = max(acc.a, smear);
+  }
+  // ---- a thin general water film where nothing wipes (veils contrast a little)
+  float film = (lw < -1e4 ? 0.06 : 0.02) * uRainW;
+  acc.rgb = mix(acc.rgb, sky * 0.9, film * (1.0 - acc.a)); acc.a = max(acc.a, film);
+  acc.a *= smoothstep(0.0, 0.04, uRainW + 0.02 * edge);
+  gl_FragColor = acc;
 }`;
 
 // ------------------------------------------------------------ cockpit
@@ -196,7 +239,8 @@ export class Cockpit {
       }),
       leather: P({ color: I.theme === 'classic' ? 0x3a1a14 : I.theme === 'truck' ? 0x34363a : 0x1e1d1f, roughness: 0.62 }, 'ileather', {
         vertexPars: 'varying vec3 vOP;', vertexMain: 'vOP = position;', fragPars: 'varying vec3 vOP;',
-        colorFrag: 'diffuseColor.rgb *= 0.88 + 0.2 * vnoise(vOP.xy * 220.0 + vOP.z * 90.0);',
+        // grain + v6 perforation (tiny dark dots in a staggered grid)
+        colorFrag: 'diffuseColor.rgb *= 0.88 + 0.2 * vnoise(vOP.xy * 220.0 + vOP.z * 90.0); { vec2 pg = (vOP.xy + vOP.z * 0.7) * 260.0; pg.x += step(1.0, mod(floor(pg.y), 2.0)) * 0.5; float dd = length(fract(pg) - 0.5); diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.2, 0.12, dd) * (1.0 - smoothstep(0.6, 1.5, length(vViewPosition))); }',
       }),
       alc: P({ color: 0x26272b, roughness: 0.97 }, 'ialc'),
       carbon: P({ color: 0x101114, roughness: 0.25, metalness: 0.45 }, 'icarbon', {
@@ -213,6 +257,13 @@ export class Cockpit {
       fabric: P({ color: 0x232428, roughness: 1.0 }, 'ifabric'),
       stitch: new THREE.MeshStandardMaterial({ color: trimC, roughness: 0.6, emissive: trimC.clone().multiplyScalar(0.25), emissiveIntensity: 0.4 }),
       accent: new THREE.MeshStandardMaterial({ color: trimC, roughness: 0.5, metalness: 0.3 }),
+      // v6: dashed stitching thread (alpha-tested dash texture along the seam)
+      thread: (() => {
+        const cv = document.createElement('canvas'); cv.width = 64; cv.height = 4;
+        const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 40, 4);
+        const tx = new THREE.CanvasTexture(cv); tx.wrapS = THREE.RepeatWrapping; tx.repeat.set(220, 1);
+        return new THREE.MeshStandardMaterial({ color: I.theme === 'classic' ? 0xd9c9a4 : trimC, alphaMap: tx, alphaTest: 0.5, roughness: 0.8 });
+      })(),
       // faint tint where the glass is (from inside): no reflections, so no glare at night
       tint: new THREE.MeshBasicMaterial({ color: 0x0a0f14, transparent: true, opacity: 0.07, depthWrite: false }),
     };
@@ -327,6 +378,9 @@ export class Cockpit {
       const m = new THREE.Mesh(new THREE.CircleGeometry(r, 64), mat); m.position.set(x, y, 0); gg.add(m);
       if (T.bezel || I.theme === 'race') { const ring = new THREE.Mesh(new THREE.TorusGeometry(r + 0.002, 0.0045, 8, 48), M.metal); ring.position.set(x, y, 0.002); gg.add(ring); }
       const needle = needleMesh(r * 0.86, r * 0.093, T.needle); needle.position.set(x, y, 0.003); gg.add(needle);
+      // v6: recessed dial pot + a faint curved-glass sheen over the face
+      { const pot = new THREE.Mesh(cylZ(r + 0.001, r + 0.004, 0.022, 48, true), M.gloss); pot.position.set(x, y, -0.008); gg.add(pot); }
+      { const gl = new THREE.Mesh(new THREE.CircleGeometry(r + 0.002, 48), this.glassSheen()); gl.position.set(x, y, 0.009); gl.renderOrder = 3; gg.add(gl); }
       const max = kind === 'tach' ? this.tach.max : 1;
       const damper = new NeedleDamper(0, kind === 'tach' ? this.tach.max : 400, kind === 'tach' ? 24 : 16);
       this.dials.push({ kind, cv, tex, needle, damper, r, max });
@@ -395,6 +449,20 @@ export class Cockpit {
     }
   }
 
+  // v6: shared glass sheen for gauge covers (an off-centre soft highlight + rim glint)
+  glassSheen() {
+    if (this._sheen) return this._sheen;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const c = cv.getContext('2d');
+    const g = c.createRadialGradient(80, 70, 10, 110, 100, 170);
+    g.addColorStop(0, 'rgba(255,255,255,0.20)'); g.addColorStop(0.45, 'rgba(255,255,255,0.05)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 256, 256);
+    c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 5; c.beginPath(); c.arc(128, 128, 122, Math.PI * 1.05, Math.PI * 1.55); c.stroke();
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    this._sheen = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.9 });
+    return this._sheen;
+  }
+
   // ---------------------------------------------------------------- wheel
   buildWheel() {
     const I = this.I, Wd = I.wheel, M = this.mats;
@@ -427,6 +495,11 @@ export class Cockpit {
       rimG.computeVertexNormals();
     }
     add(rimG, st === 'wood' ? M.wood : st === 'rally' ? M.alc : M.leather, 0, 0, 0);
+    // v6: contrast stitching along the inner edge of the rim, both faces (dashed thread)
+    if (st !== 'wood') {
+      const sc = new THREE.CatmullRomCurve3(pts.map((v) => v.clone().multiplyScalar((R - tube * 0.82) / R)), true);
+      for (const zs of [1, -1]) add(new THREE.TubeGeometry(sc, 160, 0.0012, 4, true), M.thread, 0, 0, zs * tube * 0.55);
+    }
     // top-centre marker
     if (st !== 'wood' && st !== 'truck') { const mk = new THREE.Mesh(new THREE.TorusGeometry(R, tube + 0.0008, 8, 6, 0.12), M.accent); mk.rotation.z = Math.PI / 2 - 0.06; this.wheelSpin.add(mk); }
     // spokes
@@ -737,33 +810,61 @@ export class Cockpit {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     g.computeVertexNormals();
-    const half = md.wind.plane ? md.wind.x : md.wind.x;
-    const WIPER = md.wind.plane ? [{ px: half * 0.85, L: (half) * 0.95 }, { px: -half * 0.1, L: half * 0.9 }] : [{ px: half * 0.8, L: half * 0.9 }, { px: -half * 0.05, L: half * 0.87 }];
+    const half = md.wind.x;
+    // blade sweeps radii [r0, r1] around its pivot; the arm reaches the middle of the blade
+    // blades reach ~70 % up the glass (the lower part hides behind the dash from the seat)
+    const gl = sAcc[NZ], LW = Math.min(half * 1.08, gl * 0.74);
+    this.glassLen = gl;
+    const WIPER = md.wind.plane ? [{ px: half * 0.85, L: half * 0.95 }, { px: -half * 0.1, L: half * 0.9 }] : [{ px: half * 0.8, L: LW }, { px: -half * 0.04, L: LW * 0.95 }];
+    for (const w of WIPER) { w.r1 = w.L; w.r0 = w.L * 0.24; w.la = (w.r0 + w.r1) / 2; w.lb = w.r1 - w.r0; }
     this.wiperSpec = WIPER;
     this.rainU = {
-      uRainW: { value: 0 }, uTimeW: { value: 0 }, uSpeedW: { value: 0 }, uLightW: { value: 1 }, uNightW: { value: 0 },
-      uWipe: { value: (this.wipeTimes = new Float32Array(WIPE_BINS * 2).fill(-1e4)) },
+      uRainW: { value: 0 }, uTimeW: { value: 0 }, uSpeedW: { value: 0 }, uLightW: { value: 1 }, uNightW: { value: 0 }, uTintW: { value: 0 },
+      uWipe: { value: (this.wipeTimes = new Float32Array(WIPE_BINS * 2).fill(-1e5)) },
       uPiv0: { value: new THREE.Vector2(WIPER[0].px, -0.02) }, uPiv1: { value: new THREE.Vector2(WIPER[1].px, -0.02) },
-      uLen0: { value: WIPER[0].L }, uLen1: { value: WIPER[1].L },
+      uR0: { value: new THREE.Vector2(WIPER[0].r0, WIPER[0].r1) }, uR1: { value: new THREE.Vector2(WIPER[1].r0, WIPER[1].r1) },
+      uSkyW: { value: new THREE.Color(0.75, 0.8, 0.88) }, uGroundW: { value: new THREE.Color(0.22, 0.24, 0.22) },
     };
     this.rainMesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.rainU, vertexShader: RAIN_VERT, fragmentShader: RAIN_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     this.rainMesh.renderOrder = 7; this.rainMesh.userData.keep = true;
     this.root.add(this.rainMesh);
-    // wipers: pivot at the bottom of the glass, arm in the glass plane
+    // wipers (v6): pivot spindle + cap at the foot of the glass, a tapered arm with its
+    // spring cover reaching the middle of the blade; the blade (spine, aero strip, rubber)
+    // lies flat on the glass. Parked flat along the cowl.
     const r0 = rows[0], r1 = rows[1];
+    const wm = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.45, metalness: 0.5 });
+    const rub = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9 });
+    this.wiperMats = [wm, rub];
     this.wipers = WIPER.map((w) => {
       const i = Math.round((w.px + md.wind.x) / (2 * md.wind.x) * NX);
-      const base = r0[clamp(i, 0, NX)], up = r1[clamp(i, 0, NX)].clone().sub(base).normalize();
-      const ex = new THREE.Vector3(1, 0, 0), ez = new THREE.Vector3().crossVectors(ex, up).normalize();
+      const base = r0[clamp(i, 0, NX)], up = rows[Math.min(NZ, 4)][clamp(i, 0, NX)].clone().sub(base);
+      // orthonormal frame in the glass plane (the old frame was skewed: the glass rows
+      // drift sideways, so the arm swung out of the glass and under the dash)
+      const ex = new THREE.Vector3(1, 0, 0);
+      up.x = 0; up.normalize();
+      const ez = new THREE.Vector3().crossVectors(ex, up).normalize();
       const piv = new THREE.Group(); piv.userData.wiper = true;
-      piv.position.copy(base).addScaledVector(up, -0.03).addScaledVector(ez, -0.004);
+      // just outside the glass (ez points out of the car)
+      piv.position.copy(base).addScaledVector(up, -0.02).addScaledVector(ez, 0.006);
       piv.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, up, ez));
       this.root.add(piv);
       const arm = new THREE.Group(); piv.add(arm);
-      const mat = this.mats.gloss;
-      this.add(new THREE.BoxGeometry(w.L * 0.98, 0.012, 0.008), mat, -w.L * 0.49, 0, 0.0, 0, 0, 0, arm);
-      this.add(new THREE.BoxGeometry(w.L * 0.8, 0.006, 0.014), mat, -w.L * 0.55, 0, -0.004, 0, 0, 0, arm);
-      this.add(cylZ(0.012, 0.012, 0.02, 10), mat, 0, 0, 0, 0, 0, 0, arm);
+      const A = (geo, m, x, y, z, rz = 0) => this.add(geo, m, x, y, z, 0, 0, rz, arm);
+      A(cylZ(0.018, 0.02, 0.022, 14), wm, 0, 0, 0.004);
+      A(cylZ(0.008, 0.008, 0.012, 10), wm, 0, 0, 0.018);
+      // spring cover (thick) then the tapering arm, lifted off the glass, dropping to the blade
+      A(rbox(0.16, 0.024, 0.018, 0.006), wm, -0.08, 0, 0.016);
+      const armLen = w.la - 0.15;
+      const armG = new THREE.BoxGeometry(armLen, 0.011, 0.008);
+      const ap = armG.attributes.position; for (let k = 0; k < ap.count; k++) { const x = ap.getX(k); const t = (x + armLen / 2) / armLen; ap.setY(k, ap.getY(k) * (1 - 0.3 * t)); ap.setZ(k, ap.getZ(k) + 0.014 * t); }
+      armG.computeVertexNormals();
+      A(armG, wm, -0.15 - armLen / 2, 0, 0.004);
+      A(new THREE.BoxGeometry(0.03, 0.014, 0.012), wm, -w.la, 0, 0.006); // hook / adapter
+      // blade: spine, aero strip, rubber
+      A(new THREE.BoxGeometry(w.lb, 0.012, 0.007), wm, -w.la, 0, -0.001);
+      A(new THREE.BoxGeometry(w.lb * 0.96, 0.006, 0.009), wm, -w.la, 0.007, 0.002, 0);
+      A(new THREE.BoxGeometry(w.lb, 0.004, 0.004), rub, -w.la, -0.003, -0.006);
+      for (const e of [-1, 1]) A(new THREE.BoxGeometry(0.012, 0.014, 0.009), wm, -w.la + e * w.lb / 2, 0, -0.001);
       return { piv, arm, theta: TH0, prevTheta: TH0, L: w.L, px: w.px };
     });
     this.glassTop = rows[NZ][NX >> 1].clone();
@@ -908,6 +1009,7 @@ export class Cockpit {
     }
     const b = 0.82 + 0.35 * night;
     for (const m of this.faceMats) m.color.setScalar(b);
+    if (this._sheen) this._sheen.opacity = 0.9 * (1 - 0.85 * night);
     this.screenMat.color.setScalar(0.7 + 0.4 * night);
     this.rainU.uNightW.value = night;
     const now = performance.now();

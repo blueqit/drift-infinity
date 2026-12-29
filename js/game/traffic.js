@@ -11,7 +11,7 @@ import { clamp, lerp } from '../util.js';
 const IDS = ['supercar', 'truck', 'rally', 'muscle', 'suv'];
 const PAINTS = ['#c8d2e0', '#1d2733', '#8a1c1c', '#e8e8e2', '#2f4a3a', '#3a5f9e', '#bfa66a', '#5a5f66', '#f2f4f7', '#1846d6'];
 const LANE = HALF_W * 0.5;
-export const TRAFFIC_LEVELS = { off: 0, low: 3, normal: 6 };
+export const TRAFFIC_LEVELS = { off: 0, low: 3, normal: 8 };
 
 let seed = 1234567;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
@@ -58,18 +58,19 @@ export class Traffic {
   spawn(playerF, ahead) {
     const road = this.world.road;
     if (this.cars.filter((c) => c.active).length >= this.max) return;
-    const dir = rnd() < 0.5 ? 1 : -1;
+    const dir = this.oneWay ? 1 : rnd() < 0.5 ? 1 : -1;
+    const laneSide = this.oneWay ? (rnd() < 0.5 ? 1 : -1) : dir;
     const f = playerF + (ahead ? (dir > 0 ? 180 + rnd() * 220 : 260 + rnd() * 200) : -(80 + rnd() * 40)) ; // samples (2 m)
     if (f < road.b + 5 || f > road.nReady - 20) return;
     // keep a gap to cars in the same lane
-    for (const c of this.cars) if (c.active && c.dir === dir && Math.abs(c.f - f) < 30) return;
+    for (const c of this.cars) if (c.active && c.dir === dir && Math.sign(c.lane) === laneSide && Math.abs(c.f - f) < 30) return;
     const id = rnd() < 0.18 ? 'truck' : IDS[Math.floor(rnd() * IDS.length)];
     const slot = this.model(id);
     slot.model.setPaint(id === 'rally' ? '#f2f4f7' : PAINTS[Math.floor(rnd() * PAINTS.length)]);
     let c = this.cars.find((x) => !x.active);
     if (!c) { c = {}; this.cars.push(c); }
     Object.assign(c, {
-      active: true, slot, id, dir, f, lane: dir > 0 ? LANE : -LANE,
+      active: true, slot, id, dir, f, lane: laneSide > 0 ? LANE : -LANE,
       vmax: id === 'truck' ? 17 + rnd() * 4 : 18 + rnd() * 9, v: 0, stopT: 0, angle: 0,
       halfL: slot.model.p.size.len / 2, halfW: slot.model.p.size.width / 2, ground: slot.model.p.size.ground,
     });

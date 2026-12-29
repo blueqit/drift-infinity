@@ -6,7 +6,7 @@ const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-un
 const p = await (await b.newContext({ viewport: { width: 960, height: 540 } })).newPage();
 await p.addInitScript((preset) => { localStorage.setItem('driftinf.settings.v1', JSON.stringify({ v: 4, preset, autoQuality: false, lang: 'en', seed: 4242, timeOfDay: 'day', weather: 'clear', traffic: 'normal' })); localStorage.setItem('driftinf.install.v1', 'dismissed'); }, preset);
 await p.goto('http://localhost:8080/' + (process.env.APP || 'drift-infinity') + '/');
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 150000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage' && window.__game.frameCount > 2, null, { timeout: 150000, polling: 500 });
 const r = await p.evaluate(async (cam) => {
   const g = window.__game;
   g.startMode('free'); g.debugTeleport(0, 300, 0); g.rig.setMode(cam); g.updateCameraVisibility();

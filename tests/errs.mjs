@@ -8,7 +8,7 @@ p.on('pageerror', (e) => errs.push('pageerror: ' + e.message + ' ' + (e.stack ||
 await p.addInitScript(() => { localStorage.setItem('driftinf.settings.v1', JSON.stringify({ v: 2, preset: 'high', seed: 4242, lang: 'en', gfx: { resScale: 0.5, drawDist: 600, treeDist: 300, treeDensity: 0.8, treeHQ: 200, understorey: true, grass: 1, cloudQ: 2, reflections: true, texSize: 512, shadows: true, shadowRes: 1024, post: true, bloom: true, ssao: false, msaa: 0, particles: 200, mirrors: true, physicsHz: 120, detail: 1 } })); });
 const t0 = Date.now();
 await p.goto('http://localhost:8080/drift-infinity/');
-await p.waitForFunction(() => window.__game && (window.__game.state === 'menu' || /Error/.test(document.querySelector('#loading .hint')?.textContent || '')), null, { timeout: 100000, polling: 500 }).catch(() => errs.push('timeout'));
+await p.waitForFunction(() => window.__game && (window.__game.state === 'garage' || /Error/.test(document.querySelector('#loading .hint')?.textContent || '')), null, { timeout: 100000, polling: 500 }).catch(() => errs.push('timeout'));
 console.log('menu after', Date.now() - t0, 'ms');
 await p.waitForTimeout(+(process.argv[2] || 3000));
 if (process.argv[3]) await p.evaluate(process.argv[3]).catch((e) => errs.push('eval: ' + e.message));

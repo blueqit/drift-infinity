@@ -15,7 +15,7 @@ async function page(ctxOpts, init) {
   if (init) await p.addInitScript(init);
   return { ctx, p };
 }
-const ready = (p) => p.waitForFunction(() => window.__game && window.__game.state === 'menu', null, { timeout: 300000, polling: 500 });
+const ready = (p) => p.waitForFunction(() => window.__game && window.__game.state === 'garage', null, { timeout: 300000, polling: 500 });
 const shown = (p) => p.evaluate(() => document.getElementById('install').classList.contains('show'));
 // 1) iPhone, Persian: first launch shows it, iOS steps first
 {

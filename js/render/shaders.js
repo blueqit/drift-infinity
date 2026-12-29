@@ -24,6 +24,7 @@ export const U = {
   uLightning: { value: 0 },
   uWaterLevel: { value: 0 },
   uHeadlights: { value: 0 },
+  uOneWay: { value: 0 }, // v6: one-way road markings (denser lane dashes + lane arrows)
   // v5: planar reflection of the player car on the wet road (High+)
   tCarRefl: { value: null }, uCarRefl: { value: 0 }, uResInv: { value: new THREE.Vector2(1, 1) },
   tAsphalt: { value: null }, tAsphaltN: { value: null }, tDirt: { value: null }, tDirtN: { value: null },

@@ -147,6 +147,15 @@ export function sharedMaterials() {
   return SHARED;
 }
 
+// v6: clone a patched material (its userData holds the compiled shader, which
+// Material.copy would JSON-serialise, textures included) keeping the patch
+export function cloneMat(m) {
+  const ud = m.userData; m.userData = {};
+  const c = m.clone();
+  m.userData = ud;
+  c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey;
+  return c;
+}
 // per-car materials: paint (with panel gaps + livery) and lamps
 export function carMaterials(paintHex, gaps = {}) {
   const G = { door0: 0.58, door1: -0.82, hood: 0.7, hoodW: 0.62, boot: -1.62, side: 0.55, livery: 0, ...gaps };
@@ -155,6 +164,8 @@ export function carMaterials(paintHex, gaps = {}) {
     uSideX: { value: G.side }, uLivery: { value: G.livery }, uLivC: { value: new THREE.Color(G.liveryColor || 0x1f5fff) }, uLivC2: { value: new THREE.Color(G.liveryColor2 || 0xff7a1a) },
     uBelt: { value: G.belt ?? 0.24 }, uDoorY0: { value: G.doorY0 ?? -0.3 },
     uCarbon: { value: 0 }, uRoofY: { value: 9 }, // v4 garage: 1 = carbon bonnet, 2 = + roof
+    // v6 engine view: body-space box (z0, z1, half width, y min) cut out of the paint (mode 1) or kept alone (mode -1, the opened bonnet panel)
+    uCut: { value: new THREE.Vector4(0, 0, 0, 9) }, uCutMode: { value: 0 },
   };
   const paint = patchMaterial(new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(paintHex), metalness: G.metal ?? 0.6, roughness: G.rough ?? 0.32, clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.2,
@@ -162,8 +173,12 @@ export function carMaterials(paintHex, gaps = {}) {
     uniforms: uni,
     vertexPars: 'varying vec3 vObj; varying vec3 vObjN;',
     vertexMain: 'vObj = position; vObjN = normal;',
-    fragPars: 'varying vec3 vObj; varying vec3 vObjN; uniform float uDoorF, uDoorR, uHoodZ, uHoodW, uBootZ, uSideX, uLivery, uBelt, uDoorY0, uCarbon, uRoofY; uniform vec3 uLivC, uLivC2;' + CARBON_GLSL,
+    fragPars: 'varying vec3 vObj; varying vec3 vObjN; uniform float uDoorF, uDoorR, uHoodZ, uHoodW, uBootZ, uSideX, uLivery, uBelt, uDoorY0, uCarbon, uRoofY, uCutMode; uniform vec3 uLivC, uLivC2; uniform vec4 uCut;' + CARBON_GLSL,
     colorFrag: `
+      if (uCutMode != 0.0) {
+        float inCut = step(uCut.x, vObj.z) * step(vObj.z, uCut.y) * step(abs(vObj.x), uCut.z) * step(uCut.w, vObj.y);
+        if ((uCutMode > 0.0 && inCut > 0.5) || (uCutMode < 0.0 && inCut < 0.5)) discard;
+      }
       // panel gaps (doors, bonnet, boot/engine cover) as fine dark grooves
       float gapK = 0.0;
       float ax = abs(vObj.x);
@@ -186,9 +201,22 @@ export function carMaterials(paintHex, gaps = {}) {
         float band2 = smoothstep(0.012, 0.0, abs(vObj.y - (uDoorY0 + 0.27) + vObj.z * 0.05) - 0.018) * step(uSideX, ax);
         diffuseColor.rgb = mix(diffuseColor.rgb, uLivC, band);
         diffuseColor.rgb = mix(diffuseColor.rgb, uLivC2, band2);
-      } else if (uLivery > 1.5) {
+      } else if (uLivery > 1.5 && uLivery < 2.5) {
         float st = smoothstep(0.006, 0.0, abs(ax - 0.17) - 0.085) * step(uBelt - 0.15, vObj.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, uLivC, st);
+      } else if (uLivery > 2.5 && uLivery < 3.5) {
+        // two-tone: contrasting lower body below a fine pin line along the side
+        float cut = uDoorY0 + 0.12 + vObj.z * 0.012;
+        float low = smoothstep(cut + 0.003, cut - 0.003, vObj.y);
+        float pin = smoothstep(0.006, 0.0, abs(vObj.y - cut - 0.022) - 0.003) * step(uSideX - 0.08, ax);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLivC, low);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLivC2, pin);
+      } else if (uLivery > 3.5) {
+        // side stripe: a swept "hockey stick" from the front wheel back along the door
+        float y0 = uDoorY0 + 0.2 - (vObj.z - uDoorF) * 0.07;
+        float body = smoothstep(0.008, 0.0, abs(vObj.y - y0) - 0.035) * step(vObj.z, uDoorF + 0.55) * step(uDoorR - 0.25, vObj.z);
+        float hook = smoothstep(0.008, 0.0, abs(vObj.z - (uDoorR - 0.25 + (vObj.y - y0) * 0.6)) - 0.035) * step(y0 - 0.02, vObj.y) * step(vObj.y, uBelt - 0.01);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLivC, max(body, hook) * step(uSideX, ax));
       }
       // carbon bonnet / roof panels (garage option)
       float tCarbon = 0.0;
@@ -504,7 +532,34 @@ function spokeGeometry(R, style) {
   return g;
 }
 
-// W: { R (tyre radius), w (width), rimR, style, rimMat, caliperMat, dual (truck rear), lod }
+// v6: a brake caliper hugging the disc rim: an annular sector extruded across the
+// disc (bevelled), with a bridge, two bleed nipples and pad backing plates
+const CALIPER_CACHE = new Map();
+function caliperMesh(dR, bk, mat, rear) {
+  const key = dR.toFixed(3) + ':' + bk;
+  let geo = CALIPER_CACHE.get(key);
+  if (!geo) {
+    const span = 0.62 + 0.18 * bk, r0 = dR - 0.035 - 0.008 * bk, r1 = dR + 0.022 + 0.004 * bk;
+    const sh = new THREE.Shape();
+    const N = 12;
+    for (let i = 0; i <= N; i++) { const a = -span / 2 + span * i / N; const x = Math.cos(a) * r1, y = Math.sin(a) * r1; i ? sh.lineTo(x, y) : sh.moveTo(x, y); }
+    for (let i = N; i >= 0; i--) { const a = -span / 2 + span * i / N; sh.lineTo(Math.cos(a) * r0, Math.sin(a) * r0); }
+    const th = 0.05 + 0.012 * bk;
+    const g = new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.007, bevelSegments: 2, curveSegments: 2 });
+    g.translate(0, 0, -th / 2); // centred across the disc
+    g.rotateY(Math.PI / 2); // extrusion (z) -> wheel axis (x); sector plane y-z
+    g.rotateX(Math.PI / 2); // sector centre (+x before) points up (+y)
+    g.computeVertexNormals();
+    geo = g; CALIPER_CACHE.set(key, g);
+  }
+  const m = new THREE.Mesh(geo, mat);
+  m.userData.sharedGeo = true;
+  m.position.x = 0.03;
+  m.rotation.x = rear ? 0.6 : -0.6; // front wheels: caliper behind the axle top, rear: ahead
+  return m;
+}
+
+// W: { R (tyre radius), w (width), rimR, style, rimMat, caliperMat, dual (truck rear), lod, brake }
 export function makeWheel(W, rear) {
   const S = sharedMaterials();
   const lod = W.lod || 0;
@@ -565,10 +620,12 @@ export function makeWheel(W, rear) {
   }
   face.position.x = W.dual ? w * 0.85 : w * 0.3;
   if (!lod && W.style !== 'truck' && !W.truckTyre) {
-    add(cylX(R * 0.52, R * 0.52, 0.028, 32), S.disc);
-    const cm = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, R * 0.33, 3, 8), W.caliperMat || S.caliper);
-    cm.position.set(0.035, R * 0.4, rear ? 0.07 : -0.07); cm.rotation.x = rear ? 0.5 : -0.5;
-    g.add(cm);
+    // v6 brakes: disc size + caliper by kit (0 stock, 1 sport, 2 big brake kit)
+    const bk = W.brake || 0;
+    const dR = Math.min(rimR - 0.03, R * (0.52 + 0.05 * bk));
+    add(cylX(dR, dR, 0.028 + 0.004 * bk, 36), S.disc);
+    add(cylX(dR * 0.45, dR * 0.5, 0.05, 20), S.steel, -0.012); // hat
+    g.add(caliperMesh(dR, bk, W.caliperMat || S.caliper, rear));
   }
   bake(spin);
   g.userData.spin = spin;
@@ -681,7 +738,11 @@ export function cockpitLower(geo, z0) {
     const e = top.get(Math.round(z * 2000));
     if (!(e.yc > -9)) continue;
     const y = P[i * 3 + 1];
-    if (y > e.yc) P[i * 3 + 1] = y + (e.yc - y) * w;
+    // v6: a clean, symmetric crowned bonnet seen from the seat (fender peaks and
+    // any lump above it pressed onto a gentle crown around the centre line)
+    const xr = Math.abs(P[i * 3]) / Math.max(0.2, e.hw);
+    const crown = e.yc - 0.05 * xr * xr;
+    if (y > crown) P[i * 3 + 1] = y + (crown - y) * w;
   }
   const outer = new THREE.BufferGeometry();
   outer.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));

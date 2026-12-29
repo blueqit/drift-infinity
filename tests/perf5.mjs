@@ -66,7 +66,7 @@ for (const preset of presets) {
   }, preset);
   await p.goto(`http://localhost:8080/${app}/`);
   try {
-    await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 300000, polling: 500 });
+    await p.waitForFunction(() => window.__game && (window.__game.state === 'garage' || window.__game.state === 'menu') && window.__game.frameCount > 2, null, { timeout: 300000, polling: 500 });
   } catch (e) { console.log(JSON.stringify({ preset, error: 'load timeout', errs })); await ctx.close(); continue; }
   for (const cam of ['chase', 'cockpit']) {
     const r = await p.evaluate(async ([cam, preset]) => {

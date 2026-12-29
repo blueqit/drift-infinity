@@ -20,7 +20,7 @@ const st = c.real ? { v: 6, preset: c.real, autoQuality: false, lang: c.lang || 
 await p.addInitScript((s) => { localStorage.setItem('driftinf.settings.v1', JSON.stringify(s)); }, st);
 await p.addInitScript(() => { localStorage.setItem('driftinf.install.v1', 'dismissed'); }); // first-launch install guide must not cover the menu
 await p.goto('http://localhost:8080/' + (c.app || 'drift-infinity') + '/');
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 400000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage' && window.__game.frameCount > 2, null, { timeout: 400000, polling: 500 });
 await p.evaluate(async (c) => {
   const g = window.__game;
   if (c.mode) g.startMode(c.mode);

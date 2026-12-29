@@ -94,7 +94,16 @@ export class CameraRig {
     this.g.x += (gx - this.g.x) * kG; this.g.z += (gz - this.g.z) * kG;
     if (car.impact > 1.5) this.shake = Math.min(1, this.shake + car.impact * 0.08);
     this.shake *= Math.exp(-dt * 6);
-    const shakeV = T.shake.set((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(this.shake * 0.08);
+    // v6 camera shake: smooth band-limited noise (no per-frame white jitter): an impact
+    // kick that decays, plus a fine road rumble growing with speed (rougher off asphalt)
+    // paused: the noise clock stops too, so a still scene really is still (and sleeps)
+    this.shT = (this.shT || 0) + (opts.still ? 0 : dt);
+    const tt = this.shT;
+    const nz = (a, b, c) => Math.sin(tt * a + b) * 0.55 + Math.sin(tt * b * 1.7 + c) * 0.3 + Math.sin(tt * c * 2.9 + a) * 0.15;
+    const rough = car.wheels.reduce((m, w) => Math.max(m, w.surf > 0 ? 1 : 0), 0);
+    const rumble = clamp(v / 45, 0, 1) * (0.0016 + 0.004 * rough) + Math.min(0.004, this.shake * 0.0);
+    const kick = this.shake * 0.06;
+    const shakeV = T.shake.set(nz(31, 7, 13) * (kick + rumble), nz(37, 3, 19) * (kick + rumble * 1.4), nz(29, 11, 5) * kick * 0.6);
 
     // free look glides back to the default view once released
     const F = this.free;
@@ -157,11 +166,18 @@ export class CameraRig {
       tq.slerp(level, this.mode === 'cockpit' ? 0.35 : 0.15);
       // camera looks down -Z; our car faces +Z -> rotate by PI
       tq.multiply(T.q2.setFromAxisAngle(T.Y, Math.PI));
-      tq.multiply(T.q2.setFromAxisAngle(T.X, (this.mode === 'cockpit' ? -0.06 : -0.03) - F.pitch * 0.8));
+      // v6: on wide phone screens look a little further down so the instrument
+      // cluster sits above the touch controls instead of under them
+      const wideK = clamp(((cam.aspect || 1.78) - 1.78) * 0.18, 0, 0.08);
+      tq.multiply(T.q2.setFromAxisAngle(T.X, (this.mode === 'cockpit' ? -0.06 - wideK : -0.03) - F.pitch * 0.8));
       if (!this.init) { this.headQ.copy(tq); this.init = true; }
       this.headQ.slerp(tq, 1 - Math.exp(-dt * (F.held ? 30 : 25)));
       cam.quaternion.copy(this.headQ);
-      targetFov = this.mode === 'cockpit' ? 70 + clamp(v / 80, 0, 1) * 6 : 66 + clamp(v / 70, 0, 1) * 12;
+      // v6: from the seat keep a natural ~100 deg horizontal view on any screen shape
+      // (a fixed vertical FOV showed half a screen of dashboard on wide phones)
+      const asp = cam.aspect || 1.78, hf = this.mode === 'cockpit' ? 100 : 98;
+      const vf = 2 * Math.atan(Math.tan(hf * Math.PI / 360) / asp) * 180 / Math.PI;
+      targetFov = this.mode === 'cockpit' ? clamp(vf, 54, 72) + clamp(v / 80, 0, 1) * 5 : clamp(vf + 2, 54, 68) + clamp(v / 70, 0, 1) * 10;
     } else {
       // orbit / photo
       const o = this.orbit;

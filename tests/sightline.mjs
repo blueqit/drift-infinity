@@ -12,7 +12,7 @@ p.on('pageerror', (e) => errs.push(e.message));
 p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
 await p.addInitScript(() => { localStorage.setItem('driftinf.settings.v1', JSON.stringify({ v: 4, preset: 'low', autoQuality: false, lang: 'en', seed: 4242, timeOfDay: 'day', weather: 'clear', traffic: 'off' })); localStorage.setItem('driftinf.install.v1', 'dismissed'); });
 await p.goto('http://localhost:8080/' + (process.env.APP || 'drift-infinity') + '/');
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu', null, { timeout: 300000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage', null, { timeout: 300000, polling: 500 });
 const LIMIT = { supercar: -7.0, muscle: -6.5, rally: -7.0, suv: -9.0, truck: -13 };
 const res = await p.evaluate(async (LIMIT) => {
   const g = window.__game, THREE = g.THREE;

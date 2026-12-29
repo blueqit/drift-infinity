@@ -36,6 +36,8 @@
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="1.6"/></symbol>
     <symbol id="i-steerL" viewBox="0 0 48 48"><path d="M30 10L14 24l16 14" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-steerR" viewBox="0 0 48 48"><path d="M18 10l16 14-16 14" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.3 2.5h3.4l.5 2.6 1.6.9 2.5-.9 1.7 2.9-2 1.8v1.9l2 1.8-1.7 2.9-2.5-.9-1.6.9-.5 2.6h-3.4l-.5-2.6-1.6-.9-2.5.9-1.7-2.9 2-1.8V11l-2-1.8 1.7-2.9 2.5.9 1.6-.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 3a5 5 0 00-4.8 6.4L3.3 15.8a2.1 2.1 0 003 3l6.4-6.4A5 5 0 0019 7.5l-2.8 2.8-2.6-.6-.6-2.6L15.8 4.3A5 5 0 0014.5 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <linearGradient id="pedalMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c8d2e6"/><stop offset="0.5" stop-color="#7d8aa6"/><stop offset="1" stop-color="#4a5670"/></linearGradient>
     <linearGradient id="pedalRubber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f3a"/><stop offset="1" stop-color="#14171e"/></linearGradient>
   </defs>
@@ -49,29 +51,45 @@
   <div class="load-row"><span id="loadStep" class="hint" data-i18n="loading">Building the world…</span><span id="loadPct" class="pct">0%</span></div>
 </div>
 
-<!-- main menu -->
-<div id="menu" class="screen">
-  <div class="menu-shade"></div>
-  <header class="topbar">
-    <div class="chips">
+<!-- v6 garage home: the 3D garage is the canvas; this is its overlay -->
+<div id="garageHome" class="screen gh">
+  <header class="gh-top">
+    <div class="gh-chips">
       <button class="chip" id="langBtn" aria-label="Language">EN · فا</button>
       <button class="chip hidden" id="installBtn">Install app</button>
+      <span class="gh-offline" id="offlineLabel"></span>
+    </div>
+    <div class="logo tiny"><span class="l2" data-i18n="titleSub">INFINITY</span><span class="l1" data-i18n="title">DRIFT</span></div>
+    <div class="gh-tools">
+      <button class="ibtn round" id="ghPhoto" aria-label="Photo"><svg><use href="#i-photo"/></svg></button>
+      <button class="ibtn round" id="settingsBtn" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
     </div>
   </header>
-  <div class="menu-col">
-    <div class="logo"><span class="l2" data-i18n="titleSub">INFINITY</span><span class="l1" data-i18n="title">DRIFT</span></div>
-    <p class="tagline" data-i18n="tagline">One endless world. Every kilometre new.</p>
-    <div class="modes">
-      <button class="mode" data-mode="free"><b data-i18n="free">Free Drive</b><span data-i18n="freeDesc"></span><em class="best" id="bestKm"></em></button>
-      <button class="mode" data-mode="drift"><b data-i18n="drift">Drift</b><span data-i18n="driftDesc"></span><em class="best" id="bestDrift"></em></button>
-    </div>
-    <div class="row-btns">
-      <button class="btn ghost" id="garageBtn" data-i18n="garage">Garage</button>
-      <button class="btn ghost" id="settingsBtn" data-i18n="settings">Settings</button>
-      <button class="btn ghost" id="aboutBtn" data-i18n="about">About</button>
-    </div>
+  <div class="gh-car" id="ghCar"><b id="ghCarName"></b><span id="ghCarSub"></span><div id="ghStats" class="gh-stats"></div></div>
+  <div class="gh-nav" dir="ltr">
+    <button class="gh-arrow prev" id="ghPrev" aria-label="Previous car"><svg><use href="#i-steerL"/></svg></button>
+    <button class="gh-arrow next" id="ghNext" aria-label="Next car"><svg><use href="#i-steerR"/></svg></button>
   </div>
-  <footer class="menu-foot"><span id="seedLabel"></span><span id="offlineLabel"></span></footer>
+  <div class="gh-dots" id="ghDots" dir="ltr"></div>
+  <footer class="gh-bottom">
+    <button class="btn ghost gh-side" id="customBtn"><svg><use href="#i-wrench"/></svg><span data-i18n="customize">Customize</span></button>
+    <button class="btn primary gh-start" id="startBtn" data-i18n="start">START</button>
+    <span class="gh-side gh-best" id="ghBest"></span>
+  </footer>
+  <div id="custom" class="custom">
+    <div class="cust-head"><b id="custTitle"></b><span id="custPerf" class="cust-perf"></span><button class="btn small" id="custDone" data-i18n="done">Done</button></div>
+    <div class="cust-opts" id="custOpts"></div>
+    <nav class="cust-cats" id="custCats"></nav>
+  </div>
+</div>
+
+<!-- v6 start sheet: ride setup before driving -->
+<div id="startSheet" class="screen modal sheet">
+  <div class="panel sheet-panel">
+    <div class="panel-head"><h2 data-i18n="setup">Ride setup</h2><button class="btn ghost small" data-close data-i18n="back">Back</button></div>
+    <div id="sheetBody" class="sheet-body"></div>
+    <button class="btn primary gh-start wide" id="goBtn" data-i18n="drive">Drive</button>
+  </div>
 </div>
 
 <!-- HUD -->
@@ -117,6 +135,8 @@
         <div class="t-shift"><button id="tUp">▲</button><button id="tDown">▼</button></div>
         <button id="tHB" class="t-hb"><span data-i18n="hbShort">HB</span></button>
       </div>
+      <div class="tslider brake" id="sBrake" aria-label="Brake"><i class="sfill"></i><i class="sknob"></i><span data-i18n="brk">BRAKE</span></div>
+      <div class="tslider gas" id="sGas" aria-label="Throttle"><i class="sfill"></i><i class="sknob"></i><span data-i18n="gas">GAS</span></div>
       <div class="pedal brake" id="tBrake" aria-label="Brake">
         <svg viewBox="0 0 80 96"><rect x="34" y="70" width="12" height="26" rx="3" fill="url(#pedalMetal)"/><rect x="4" y="6" width="72" height="66" rx="16" fill="url(#pedalMetal)"/><rect x="9" y="11" width="62" height="56" rx="12" fill="url(#pedalRubber)"/><g stroke="#3b4456" stroke-width="3" stroke-linecap="round"><path d="M18 22h44M18 31h44M18 40h44M18 49h44M18 58h44"/></g></svg>
         <span data-i18n="brk">BRAKE</span>
@@ -146,8 +166,7 @@
     <button class="btn ghost" id="restartBtn" data-i18n="restart">Restart</button>
     <button class="btn ghost" id="pPhotoBtn" data-i18n="photo">Photo mode</button>
     <button class="btn ghost" id="pSettingsBtn" data-i18n="settings">Settings</button>
-    <button class="btn ghost" id="pGarageBtn" data-i18n="garage">Garage</button>
-    <button class="btn ghost" id="quitBtn" data-i18n="mainMenu">Main menu</button>
+    <button class="btn ghost" id="quitBtn" data-i18n="mainGarage">Garage</button>
     <p class="help" data-i18n="help_kb"></p>
   </div>
 </div>
@@ -158,7 +177,7 @@
     <h2 id="resTitle"></h2>
     <div id="resBody" class="res-body"></div>
     <button class="btn" id="resRetry" data-i18n="restart">Restart</button>
-    <button class="btn ghost" id="resMenu" data-i18n="mainMenu">Main menu</button>
+    <button class="btn ghost" id="resMenu" data-i18n="mainGarage">Garage</button>
   </div>
 </div>
 
@@ -168,15 +187,6 @@
     <div class="panel-head"><h2 data-i18n="settings">Settings</h2><button class="btn ghost small" data-close data-i18n="back">Back</button></div>
     <nav class="tabs" id="setTabs"></nav>
     <div class="tab-body" id="setBody"></div>
-  </div>
-</div>
-
-<!-- garage -->
-<div id="garage" class="screen side">
-  <div class="panel side-panel">
-    <div class="panel-head"><h2 data-i18n="garage">Garage</h2><button class="btn ghost small" data-close data-i18n="back">Back</button></div>
-    <p class="car-name" id="carName"></p>
-    <div id="garageBody" class="tab-body"></div>
   </div>
 </div>
 

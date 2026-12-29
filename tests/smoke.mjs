@@ -21,10 +21,10 @@ const ok = (n, c, i = '') => { res.push(!!c); console.log((c ? 'PASS ' : 'FAIL '
 const t0 = Date.now();
 await p.addInitScript(() => { localStorage.setItem('driftinf.install.v1', 'dismissed'); }); // first-launch install guide must not cover the menu
 await p.goto(url);
-await p.waitForFunction(() => window.__game && window.__game.state === 'menu' && window.__game.frameCount > 2, null, { timeout: 110000, polling: 500 });
+await p.waitForFunction(() => window.__game && window.__game.state === 'garage' && window.__game.frameCount > 2, null, { timeout: 110000, polling: 500 });
 ok('menu reached', true, `${Date.now() - t0} ms`);
 const m = await p.evaluate(() => ({
-  modes: [...document.querySelectorAll('.mode')].map((b) => b.dataset.mode).join(','),
+  modes: (window.__game.ui.openSheet(), [...document.querySelectorAll('#sheetBody [data-key=mode] .schip')].map((b) => b.dataset.v).join(',')) + (window.__game.ui.hide('startSheet') || ''),
   made: document.querySelector('#about .made-about').textContent.replace(/[\u2066-\u2069]/g, '').trim(),
   title: document.title,
   acc: getComputedStyle(document.documentElement).getPropertyValue('--acc').trim(),
@@ -42,7 +42,7 @@ const pr = await p.evaluate(() => { const g = window.__game; g.pause(); const a 
 ok('pause/resume', pr.a === 'paused' && pr.shown && pr.b === 'playing');
 const st = await p.evaluate(() => { const g = window.__game; g.ui.openSettings(); const tabs = document.querySelectorAll('#setTabs button').length; const shown = document.getElementById('settings').classList.contains('show'); document.querySelector('#settings [data-close]').click(); return { tabs, shown, closed: !document.getElementById('settings').classList.contains('show') }; });
 ok('settings open/close', st.shown && st.closed && st.tabs >= 3, `tabs=${st.tabs}`);
-const dr = await p.evaluate(() => { const g = window.__game; g.toMenu(); g.startMode('drift'); g.autopilot = true; g.ai.drift = true; g.ai.maxSpeed = 38; const s = g.fastForward(30); g.toMenu(); return s; });
+const dr = await p.evaluate(() => { const g = window.__game; g.toGarage(); g.startMode('drift'); g.autopilot = true; g.ai.drift = true; g.ai.maxSpeed = 38; const s = g.fastForward(30); g.toGarage(); return s; });
 ok('drift mode scores', dr.mode === 'drift' && dr.drift.total > 0 && dr.finite, `score=${dr.drift.total}`);
 const f0 = await p.evaluate(() => window.__game.frameCount);
 await p.waitForFunction((f0) => window.__game.frameCount > f0 + 1, f0, { timeout: 60000, polling: 200 });
