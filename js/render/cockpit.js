@@ -45,7 +45,7 @@ export const INTERIOR = {
   },
   truck: {
     eye: [0.58, 1.22, 2.2], hood: [0, 1.95, 3.25], speedMax: [140, 90], theme: 'truck', trim: 0xffa31a,
-    dash: { z: 2.74, top: 0.84, low: 0.3, width: 2.3, depth: 0.32 }, cluster: { style: 'truck', pos: [0.58, 0.95, 2.74], tilt: -0.62, hood: true },
+    dash: { z: 2.74, top: 0.84, low: 0.3, width: 2.3, depth: 0.32 }, cluster: { style: 'truck', pos: [0.58, 0.94, 2.74], tilt: -0.62, hood: true },
     wheel: { pos: [0.58, 0.76, 2.47], tilt: -1.05, R: 0.24, style: 'truck' }, seat: { x: 0.58, y: 0.6, z: 1.95, style: 'truck' },
     console: null, shifter: 'truck', door: 1.18, bunk: true, look: 0.05,
   },
