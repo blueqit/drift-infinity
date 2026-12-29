@@ -249,7 +249,7 @@ class Game {
     this.cockpit = new Cockpit(this.renderer, this.car3d);
     this.car3d.body.add(this.cockpit.root);
     const I = INTERIOR[this.car3d.id], sz = this.car3d.p.size;
-    this.rig.setVehicle({ eye: this.cockpit.eye, hood: I.hood, size: sz });
+    this.rig.setVehicle({ eye: this.cockpit.eye, hood: I.hood, size: sz, look: I.look || 0 });
     if (this.settings.gfx) this.cockpit.setMirror(this.settings.gfx.mirrors, this.settings.gfx.resScale);
     this.cockpit.redraw(this.settings.lang, this.settings.units);
     this.audio.setProfile(this.car3d.id, this.car3d.p.engineProfile);
@@ -471,6 +471,7 @@ class Game {
   // scene renders (and sleeps once still).
   toGarage() {
     this.state = 'garage';
+    document.body.classList.add('in-garage'); // the garage works upright too: no rotate prompt there
     this.mode = 'demo';
     for (const id of ['pause', 'results', 'photo', 'startSheet']) this.ui.hide(id);
     this.ui.setHudVisible(false);
@@ -493,6 +494,7 @@ class Game {
   }
   // leaving the garage for the road: the car goes back into the world
   leaveGarage() {
+    document.body.classList.remove('in-garage');
     if (this.car3d.root.parent === this.scene) return;
     if (this.car3d.bay) { this.car3d.engineView(false); this.car3d.bay.t = 0; this.car3d.bay.update(0); this.car3d.bay.show(false); }
     this.garage.setCar(null);

@@ -64,8 +64,9 @@ export class CameraRig {
   // is the view currently turned away from its default by the free look?
   get looking() { return this.free.held || Math.abs(this.free.yaw) > 0.01 || Math.abs(this.free.pitch) > 0.01; }
   // per-vehicle viewpoints: eye (cockpit), hood camera and the body size for the chase camera
-  setVehicle({ eye, hood, size }) {
+  setVehicle({ eye, hood, size, look = 0 }) {
     this.eye = eye.clone();
+    this.lookDown = look; // extra cockpit pitch (tall cabs: the cluster sits low under the eye)
     this.hoodPos = new THREE.Vector3(...(hood || [0, 0.36, 0.95]));
     const k = Math.max(1, size.len / 4.5);
     this.chaseK = { dist: 5.9 * (0.85 + 0.15 * k) + Math.max(0, size.len - 4.5) * 0.8, h: 1.85 + Math.max(0, size.height - 1.15) * 0.85, look: 0.75 + Math.max(0, size.height - 1.15) * 0.5, orbit: Math.max(0, size.height - 1.15) * 0.5 };
@@ -169,7 +170,7 @@ export class CameraRig {
       // v6: on wide phone screens look a little further down so the instrument
       // cluster sits above the touch controls instead of under them
       const wideK = clamp(((cam.aspect || 1.78) - 1.78) * 0.18, 0, 0.08);
-      tq.multiply(T.q2.setFromAxisAngle(T.X, (this.mode === 'cockpit' ? -0.06 - wideK : -0.03) - F.pitch * 0.8));
+      tq.multiply(T.q2.setFromAxisAngle(T.X, (this.mode === 'cockpit' ? -0.06 - wideK - (this.lookDown || 0) : -0.03) - F.pitch * 0.8));
       if (!this.init) { this.headQ.copy(tq); this.init = true; }
       this.headQ.slerp(tq, 1 - Math.exp(-dt * (F.held ? 30 : 25)));
       cam.quaternion.copy(this.headQ);

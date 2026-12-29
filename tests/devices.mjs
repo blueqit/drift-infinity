@@ -143,9 +143,10 @@ const made = await p.evaluate(() => document.querySelector('#about .made-about')
 ok(`credit text "${made}"`, made === (lang === 'fa' ? 'ساخته شده توسط @blueqit و Hark' : 'Made by @blueqit & Hark'));
 
 if (dev === 'portrait') {
-  // phones in portrait get the rotate prompt (game is landscape-only)
-  const rot = await p.evaluate(() => { const r = document.getElementById('rotate'); const cs = getComputedStyle(r); return { shown: cs.display !== 'none', text: r.innerText.trim(), z: cs.zIndex }; });
-  ok(`portrait shows rotate overlay "${rot.text}"`, rot.shown && rot.text.length > 5);
+  // v6: the garage works upright, so no rotate prompt there; it is still armed for driving
+  // (the mid-game orientation check below asserts it shows once the game runs)
+  const rot = await p.evaluate(() => { const r = document.getElementById('rotate'); const cs = getComputedStyle(r); return { shown: cs.display !== 'none', armed: r.classList.contains('enabled'), text: r.innerText.trim(), z: cs.zIndex }; });
+  ok(`portrait garage: rotate overlay hidden but armed ("${rot.text}")`, !rot.shown && rot.armed && rot.text.length > 5);
   await report('#rotate', 'rotate-overlay');
   await shot('rotate');
   // underlying UI must still be sane if the user ignores it (e.g. iPad split): hide overlay and audit

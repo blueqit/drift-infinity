@@ -838,6 +838,19 @@ export class VehicleModel {
     // bake every small part into one mesh per material
     this.baked = bake(partsG, { shadowMats: [] });
     if (this.extWipers) bake(this.extWipers);
+    // v6 side mirrors seen from the driver's seat show the rear view (the cabin mirror's
+    // render target, see Cockpit.setMirror): each glass samples its own side of that image
+    this.sideGlass = [];
+    if (!this.lod) for (const m of this.baked || []) if (m.material === S.mirrorGlass) {
+      const P = m.geometry.attributes.position, T = m.geometry.attributes.uv;
+      for (let i = 0; i < P.count; i++) {
+        const left = P.getX(i) > 0, u = T.getX(i), v = T.getY(i);
+        T.setXY(i, (left ? 0.6 : 0.02) + (1 - u) * 0.38, 0.12 + v * 0.76);
+      }
+      T.needsUpdate = true;
+      this.sideGlass.push(m);
+    }
+    this.sideMirrorMat = null;
     this.beams = null;
     this.inside = false;
     this.exterior = [partsG, ...(this.shell ? [this.shell.lower, this.shell.cabin] : []), ...this.wheelBatch.meshes, this.blob, ...(this.ghost ? [this.ghost] : []), ...(this.extWipers ? [this.extWipers] : [])];
@@ -909,6 +922,7 @@ export class VehicleModel {
       this.shell.cabin.material[1] = inside ? this.S.hidden : this.S.glass;
     }
     for (const g of this.glassMeshes) g.visible = !inside;
+    for (const m of this.sideGlass || []) m.material = inside && this.sideMirrorMat ? this.sideMirrorMat : this.S.mirrorGlass;
     if (this.ghost) this.ghost.visible = !inside;
     if (this.extWipers) this.extWipers.visible = !inside;
   }
@@ -921,7 +935,13 @@ export class VehicleModel {
   updateGarage(dt) { return this.bay ? this.bay.update(dt) : false; }
 
   // hide / show the outside of the car (rear-view mirror render)
-  setExteriorVisible(v) { for (const o of this.exterior) o.visible = v; for (const b of this.beamMeshes) if (!v) b.visible = false; }
+  // (the ghost seats/dash and the parked outside wipers stay hidden while the driver is inside:
+  // restoring them after the mirror pass put the ghost dash in front of the gauges)
+  setExteriorVisible(v) {
+    for (const o of this.exterior) o.visible = v;
+    for (const b of this.beamMeshes) if (!v) b.visible = false;
+    if (v && this.inside) { if (this.ghost) this.ghost.visible = false; if (this.extWipers) this.extWipers.visible = false; }
+  }
 
   dispose() {
     this.root.traverse((o) => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });

@@ -423,3 +423,4 @@ svg { fill: currentColor; }
   .gh-bottom .gh-best { display: none; }
   .btn.primary.gh-start { min-width: 0; width: 100%; }
 }
+body.in-garage .rotate.enabled { display: none; }

@@ -45,9 +45,9 @@ export const INTERIOR = {
   },
   truck: {
     eye: [0.58, 1.22, 2.2], hood: [0, 1.95, 3.25], speedMax: [140, 90], theme: 'truck', trim: 0xffa31a,
-    dash: { z: 2.74, top: 0.84, low: 0.3, width: 2.3, depth: 0.32 }, cluster: { style: 'truck', pos: [0.58, 0.89, 2.74], tilt: -0.62, hood: true },
+    dash: { z: 2.74, top: 0.84, low: 0.3, width: 2.3, depth: 0.32 }, cluster: { style: 'truck', pos: [0.58, 0.95, 2.74], tilt: -0.62, hood: true },
     wheel: { pos: [0.58, 0.76, 2.47], tilt: -1.05, R: 0.24, style: 'truck' }, seat: { x: 0.58, y: 0.6, z: 1.95, style: 'truck' },
-    console: null, shifter: 'truck', door: 1.18, bunk: true,
+    console: null, shifter: 'truck', door: 1.18, bunk: true, look: 0.05,
   },
 };
 
@@ -81,6 +81,12 @@ function drawDial(ctx, size, o) {
     ctx.beginPath(); ctx.arc(c, c, c * 0.835, -ang(red), -ang(max), false); ctx.stroke();
   }
   const F = T.serif ? `Georgia, ${font}` : font;
+  ctx.strokeStyle = T.tick; ctx.globalAlpha = 0.55; ctx.lineWidth = size * 0.0025;
+  for (let v = minor / 2; v < max; v += minor) {
+    const [x0, y0] = pt(ang(v), c * 0.845), [x1, y1] = pt(ang(v), c * 0.88);
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
   for (let v = 0; v <= max + 1e-6; v += minor) {
     const major = Math.abs(v / step - Math.round(v / step)) < 1e-6;
     const mid = !major && Math.abs((v * 2) / step - Math.round((v * 2) / step)) < 1e-6;
@@ -235,11 +241,14 @@ export class Cockpit {
     const M = this.mats = {
       dash: P({ color: I.theme === 'classic' ? 0x2a1d14 : I.theme === 'truck' ? 0x2b2d30 : 0x17181b, roughness: 0.86, metalness: 0.02 }, 'idash', {
         vertexPars: 'varying vec3 vOP;', vertexMain: 'vOP = position;', fragPars: 'varying vec3 vOP;',
-        colorFrag: 'diffuseColor.rgb *= 0.9 + 0.12 * vnoise(vOP.xz * 400.0);',
+        colorFrag: 'float dg = vnoise(vOP.xz * 400.0 + vOP.y * 150.0); diffuseColor.rgb *= 0.9 + 0.12 * dg;',
+        normalFrag: 'float gf = 1.0 - smoothstep(0.5, 1.6, length(vViewPosition)); normal = normalize(normal + gf * 0.11 * vec3(vnoise(vOP.xz * 700.0) - 0.5, vnoise(vOP.zy * 700.0 + 7.0) - 0.5, 0.0));',
+        roughFrag: 'roughnessFactor *= 0.92 + 0.12 * dg;',
       }),
       leather: P({ color: I.theme === 'classic' ? 0x3a1a14 : I.theme === 'truck' ? 0x34363a : 0x1e1d1f, roughness: 0.62 }, 'ileather', {
         vertexPars: 'varying vec3 vOP;', vertexMain: 'vOP = position;', fragPars: 'varying vec3 vOP;',
         // grain + v6 perforation (tiny dark dots in a staggered grid)
+        normalFrag: 'float lf = 1.0 - smoothstep(0.4, 1.4, length(vViewPosition)); normal = normalize(normal + lf * 0.14 * vec3(vnoise(vOP.xy * 500.0 + vOP.z * 200.0) - 0.5, vnoise(vOP.zy * 500.0 + 3.0) - 0.5, 0.0));',
         colorFrag: 'diffuseColor.rgb *= 0.88 + 0.2 * vnoise(vOP.xy * 220.0 + vOP.z * 90.0); { vec2 pg = (vOP.xy + vOP.z * 0.7) * 260.0; pg.x += step(1.0, mod(floor(pg.y), 2.0)) * 0.5; float dd = length(fract(pg) - 0.5); diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.2, 0.12, dd) * (1.0 - smoothstep(0.6, 1.5, length(vViewPosition))); }',
       }),
       alc: P({ color: 0x26272b, roughness: 0.97 }, 'ialc'),
@@ -251,7 +260,8 @@ export class Cockpit {
       gloss: P({ color: 0x050506, roughness: 0.12, metalness: 0.3 }, 'igloss'),
       wood: P({ color: 0x6b3a1c, roughness: 0.35, metalness: 0.0 }, 'iwood', {
         vertexPars: 'varying vec3 vOP;', vertexMain: 'vOP = position;', fragPars: 'varying vec3 vOP;',
-        colorFrag: 'diffuseColor.rgb *= 0.75 + 0.35 * smoothstep(0.3, 0.7, fract(vnoise(vOP.xy * 30.0) * 6.0 + vOP.z * 40.0));',
+        colorFrag: 'float wq = vOP.y * 260.0 + vOP.z * 90.0 + vnoise(vOP.xz * 9.0) * 5.0 + vnoise(vOP.xy * 60.0) * 0.8; float wl = smoothstep(0.0, 0.5, abs(fract(wq) - 0.5)); diffuseColor.rgb *= 0.72 + 0.2 * wl + 0.16 * vnoise(vOP.xz * 4.0 + vOP.y * 2.0);',
+        roughFrag: 'roughnessFactor = 0.22 + 0.12 * (1.0 - wl);',
       }),
       cage: P({ color: 0xd8dade, roughness: 0.35, metalness: 0.6 }, 'icage'),
       fabric: P({ color: 0x232428, roughness: 1.0 }, 'ifabric'),
@@ -267,6 +277,10 @@ export class Cockpit {
       // faint tint where the glass is (from inside): no reflections, so no glare at night
       tint: new THREE.MeshBasicMaterial({ color: 0x0a0f14, transparent: true, opacity: 0.07, depthWrite: false }),
     };
+    // v6: the cabin is shaded by the roof: soft materials take less of the open-sky
+    // environment light (sky-blue sheen on arm rests / door tops read as a bright strip)
+    for (const k of ['dash', 'leather', 'alc', 'fabric', 'wood']) M[k].envMapIntensity = 0.45;
+    M.carbon.envMapIntensity = 0.7;
     this.static = new THREE.Group(); this.root.add(this.static);
     this.add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, parent = this.static) => {
       const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m;
@@ -318,8 +332,7 @@ export class Cockpit {
     const vents = this.id === 'truck' ? [-0.95, -0.25, 0.25, 0.95] : [-W * 0.38, -0.1, 0.1, W * 0.4];
     for (const x of vents) {
       if (Math.abs(x - I.cluster.pos[0]) < 0.16) continue;
-      add(capsuleX(0.026, 0.07), M.gloss, x, D.top - 0.17, D.z + 0.02);
-      for (let k = -1; k <= 1; k++) add(new THREE.BoxGeometry(0.11, 0.003, 0.012), M.metal, x, D.top - 0.17 + k * 0.014, D.z + 0.014);
+      this.vent(x, D.top - 0.17, D.z + 0.016, I.theme === 'classic');
     }
     // infotainment / centre stack
     this.screenCanvas = document.createElement('canvas'); this.screenCanvas.width = 256; this.screenCanvas.height = 160;
@@ -347,6 +360,23 @@ export class Cockpit {
     // glovebox line + passenger grab handle
     add(new THREE.BoxGeometry(0.42, 0.003, 0.004), M.gloss, -I.cluster.pos[0], D.low + 0.08, D.z + 0.035);
     add(new THREE.BoxGeometry(0.14, 0.022, 0.03), M.dash, -I.cluster.pos[0], D.top - 0.05, D.z + 0.03);
+  }
+
+  // v6 air vent on the dash face (faces the driver, -z): bezel, dark duct, slats, tab
+  vent(x, y, z, round = false) {
+    const M = this.mats, add = this.add;
+    if (round) {
+      add(new THREE.TorusGeometry(0.03, 0.005, 8, 24), M.metal, x, y, z - 0.004);
+      add(new THREE.CircleGeometry(0.03, 20).rotateY(Math.PI), M.gloss, x, y, z + 0.002);
+      for (let k = -1; k <= 1; k++) add(new THREE.BoxGeometry(0.052 - Math.abs(k) * 0.012, 0.0025, 0.006), M.metal, x, y + k * 0.013, z - 0.002);
+      add(cylZ(0.005, 0.005, 0.012, 8), M.metal, x, y, z - 0.008);
+      return;
+    }
+    const w = 0.13, h = 0.046;
+    add(rbox(w + 0.012, h + 0.012, 0.012, 0.006), M.metal, x, y, z + 0.004);
+    add(rbox(w, h, 0.014, 0.004), M.gloss, x, y, z + 0.002);
+    for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(w - 0.006, 0.0025, 0.012), M.dash, x, y - h / 2 + 0.008 + k * (h - 0.016) / 3, z - 0.004, 0.25);
+    add(rbox(0.014, 0.009, 0.01, 0.003), M.metal, x, y - 0.002, z - 0.011);
   }
 
   // y of the windscreen above body point (x, z), or null
@@ -442,9 +472,12 @@ export class Cockpit {
       const w = C.style === 'truck' ? 0.66 : C.style === 'single' ? 0.4 : 0.54;
       const shape = new THREE.Shape();
       shape.moveTo(-w / 2, 0); shape.quadraticCurveTo(0, 0.034, w / 2, 0); shape.lineTo(w / 2, -0.014); shape.quadraticCurveTo(0, 0.02, -w / 2, -0.014); shape.closePath();
-      const g = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 2, curveSegments: 16 });
+      const g = new THREE.ExtrudeGeometry(shape, { depth: C.style === 'truck' ? 0.07 : 0.12, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 2, curveSegments: 16 });
       const hm = new THREE.Mesh(g, I.theme === 'race' ? M.carbon : M.leather);
-      hm.position.set(0, (C.style === 'truck' ? 0.12 : C.style === 'single' ? 0.098 : 0.088), -0.115);
+      // stitched lip along the cowl's front edge
+      if (I.theme !== 'race') { const lp = []; for (let k = 0; k <= 24; k++) { const x = -w / 2 + 0.01 + (w - 0.02) * k / 24; lp.push(new THREE.Vector3(x, 0.034 * (1 - Math.pow(2 * x / w, 2)) * 0.98 + 0.001, (C.style === 'truck' ? 0.07 : 0.12) + 0.006)); }
+        const st = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lp), 48, 0.0012, 4), M.thread); hm.add(st); }
+      hm.position.set(0, (C.style === 'truck' ? 0.125 : C.style === 'single' ? 0.098 : 0.088), C.style === 'truck' ? -0.065 : -0.115);
       gg.add(hm);
     }
   }
@@ -519,7 +552,12 @@ export class Cockpit {
     const hubR = st === 'suv' ? 0.075 : st === 'truck' ? 0.07 : st === 'wood' ? 0.035 : 0.058;
     add(cylZ(hubR, hubR * 1.06, 0.045, 28), st === 'wood' ? M.metal : M.leather, 0, -0.004, -0.022 + dish * 0.3);
     add(cylZ(hubR * 0.3, hubR * 0.3, 0.006, 16), M.accent, 0, -0.004, -0.046 + dish * 0.3);
-    if (st === 'd' || st === 'suv') for (const s of [1, -1]) for (let k = 0; k < 3; k++) add(cylZ(0.0065, 0.0065, 0.006, 10), M.metal, s * (0.07 + k * 0.016) * (st === 'suv' ? 1.15 : 1), 0.004, -0.024);
+    if (st === 'd' || st === 'suv' || st === 'truck') for (const s of [1, -1]) {
+      const px = s * (st === 'suv' ? 0.1 : st === 'truck' ? 0.11 : 0.088), pz = st === 'truck' ? -0.036 : -0.026;
+      add(rbox(0.05, 0.036, 0.008, 0.006), M.gloss, px, 0.006, pz);
+      for (const [bx, by] of [[-0.012, 0.008], [0.012, 0.008], [-0.012, -0.008], [0.012, -0.008]]) add(rbox(0.016, 0.011, 0.005, 0.003), M.dash, px + bx, 0.006 + by, pz - 0.005);
+      add(cylZ(0.0035, 0.0035, 0.004, 8), M.accent, px + s * 0.019, 0.019, pz - 0.004);
+    }
     bake(this.wheelSpin);
     // column + shroud; paddles / stalks stay put
     const colLen = st === 'truck' ? 0.3 : 0.16;
@@ -579,8 +617,9 @@ export class Cockpit {
       this.shifter.position.set(0.12, top + 0.02, 0.05);
       add(rbox(0.08, 0.06, 0.1, 0.01), M.gloss, 0.12, top + 0.02, 0.05);
       // v5.1: shorter lever + smaller grip (the v5 knob covered the centre display)
-      add(new THREE.CylinderGeometry(0.008, 0.01, 0.2, 8), M.metal, 0, 0.11, 0, 0, 0, 0, this.shifter);
-      add(cylZ(0.016, 0.016, 0.05, 12), M.accent, 0, 0.215, 0, 0.2, 0, 0, this.shifter);
+      add(new THREE.CylinderGeometry(0.007, 0.009, 0.15, 10), M.metal, 0, 0.085, 0, 0, 0, 0, this.shifter);
+      add(new THREE.CylinderGeometry(0.014, 0.012, 0.055, 14), M.alc, 0, 0.18, 0, 0, 0, 0, this.shifter);
+      add(new THREE.CylinderGeometry(0.0145, 0.0145, 0.006, 14), M.accent, 0, 0.152, 0, 0, 0, 0, this.shifter);
       this.hbLever.position.set(0.16, top + 0.02, -0.18);
       // v5: shorter hydraulic lever with a slim grip (the v4 knob reached dash height)
       add(new THREE.CylinderGeometry(0.008, 0.01, 0.24, 8), M.metal, 0, 0.12, 0, 0, 0, 0, this.hbLever);
@@ -620,7 +659,7 @@ export class Cockpit {
     if (this.id !== 'truck') for (const s of [1, -1]) {
       add(rbox(0.06, 0.05, 0.42, 0.02), M.leather, s * (dx - 0.04), I.seat.y + 0.24, I.seat.z + 0.24);
       add(new THREE.BoxGeometry(0.01, 0.018, 0.08), M.gloss, s * (dx - 0.012), I.seat.y + 0.38, I.dash.z - 0.25);
-      add(new THREE.BoxGeometry(0.004, 0.004, 0.9), M.stitch, s * (dx - 0.012), I.seat.y + 0.33, I.seat.z + 0.35);
+      add(new THREE.BoxGeometry(0.0025, 0.0025, 0.9), M.thread, s * (dx - 0.012), I.seat.y + 0.33, I.seat.z + 0.35);
     }
   }
 
@@ -636,7 +675,7 @@ export class Cockpit {
     if (!truck) for (const s of [1, -1]) {
       const zc = (D.z + S.z) / 2 - 0.02, len = Math.max(0.5, D.z - S.z + 0.25);
       add(rbox(0.018, 0.3, len, 0.008), M.dash, s * (dx - 0.002), S.y + 0.17, zc);
-      add(new THREE.BoxGeometry(0.004, 0.003, len * 0.95), M.stitch, s * (dx - 0.012), S.y + 0.31, zc);
+      add(new THREE.BoxGeometry(0.0025, 0.0025, len * 0.95), M.thread, s * (dx - 0.012), S.y + 0.31, zc);
       // speaker: chrome ring + dark grille, low and forward
       const sp = new THREE.Group(); sp.position.set(s * (dx - 0.012), S.y + 0.1, D.z - 0.12); sp.rotation.y = s * Math.PI / 2; this.static.add(sp);
       add(new THREE.CircleGeometry(0.06, 24), M.gloss, 0, 0, 0.001, 0, 0, 0, sp);
@@ -644,6 +683,12 @@ export class Cockpit {
       for (let k = -2; k <= 2; k++) add(new THREE.BoxGeometry(0.1 - Math.abs(k) * 0.02, 0.003, 0.002), M.metal, 0, k * 0.02, 0.003, 0, 0, 0, sp);
       // pull handle
       add(rbox(0.02, 0.025, 0.12, 0.008), M.metal, s * (dx - 0.03), S.y + 0.27, S.z + 0.42);
+      // v6 upper door trim up to the belt line + padded top roll: the painted inner
+      // body showed as a coloured diagonal strip above the card from the seat
+      { const y0 = S.y + 0.3, y1 = D.top + (this.id === 'supercar' ? 0.0 : 0.03);
+        if (y1 > y0 + 0.02) { add(rbox(0.016, y1 - y0 + 0.02, len * 0.98, 0.006), M.leather, s * (dx + 0.004), (y0 + y1) / 2, zc, 0, 0, s * 0.06); }
+        add(rbox(0.16, 0.03, len, 0.014), M.dash, s * (dx + 0.06), Math.max(y0, y1) + 0.005, zc);
+        add(new THREE.BoxGeometry(0.0025, 0.0025, len * 0.96), M.thread, s * (dx - 0.016), Math.max(y0, y1) + 0.018, zc); }
       // window switches on the driver's arm rest
       if (s > 0) for (let k = 0; k < 2; k++) add(rbox(0.018, 0.008, 0.03, 0.004), M.gloss, s * (dx - 0.05), S.y + 0.27, S.z + 0.2 + k * 0.04);
     }
@@ -922,8 +967,12 @@ export class Cockpit {
       const uv = this.mirrorPlane.geometry.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
       uv.needsUpdate = true;
+      // v6: the door mirrors show the same rear view (each its own side of it)
+      this.sideMirrorMat = new THREE.MeshBasicMaterial({ map: this.mirrorRT.texture, color: 0xc9d0d8 });
+      this.model.sideMirrorMat = this.sideMirrorMat; this.model.setInteriorMode(this.model.inside);
     }
     if (!enabled && this.mirrorRT) {
+      if (this.sideMirrorMat) { this.model.sideMirrorMat = null; this.model.setInteriorMode(this.model.inside); this.sideMirrorMat.dispose(); this.sideMirrorMat = null; }
       this.mirrorRT.dispose(); this.mirrorRT = null;
       this.mirrorMat.map = null; this.mirrorMat.color.set(0x34404e); this.mirrorMat.needsUpdate = true;
       const uv = this.mirrorPlane.geometry.attributes.uv;
@@ -1090,6 +1139,7 @@ export class Cockpit {
   dispose() {
     this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     if (this.mirrorRT) this.mirrorRT.dispose();
+    if (this.sideMirrorMat && this.model.sideMirrorMat === this.sideMirrorMat) { this.model.sideMirrorMat = null; this.model.setInteriorMode(this.model.inside); }
     for (const d of this.dials) d.tex.dispose();
     if (this.dispTex) this.dispTex.dispose();
   }

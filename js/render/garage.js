@@ -370,12 +370,13 @@ export class Garage {
     const mid = Math.max(0.5, sz.height * 0.42);
     const front = model.id !== 'supercar';
     switch (name) {
-      case 'wheel': set(1.15, 0.06, 2.0, L.x * 0.9, gy + L.yF, L.zf); break;
-      case 'brake': set(1.3, 0.02, 1.45, L.x, gy + L.yF + 0.03, L.zf); break;
+      case 'wheel': set(1.15, 0.08, 2.35, L.x * 0.9, gy + L.yF, L.zf); break;
+      case 'brake': set(1.3, 0.04, 1.7, L.x, gy + L.yF + 0.03, L.zf); break;
       case 'low': set(1.45, 0.0, B * 0.75, 0, mid * 0.75, 0); break;
       case 'side': set(Math.PI / 2, 0.06, B * 0.95, 0, mid, 0); break;
-      case 'engine': if (front) set(0.6, 0.55, 3.7, 0, gy + 0.1, L.zf); else set(Math.PI - 0.55, 0.58, 3.7, 0, gy + 0.12, -1.55); break;
-      case 'rear': set(Math.PI + 0.32, 0.1, 2.6, 0, gy - 0.2, -sz.len / 2); break;
+      case 'engine': if (front) set(0.6, 0.55, 4.2, 0, gy + 0.1, L.zf); else set(Math.PI - 0.55, 0.6, 4.3, 0, gy + 0.12, -1.35); break;
+      // exhaust view: from the right-rear (the lift stands on the left), low enough to see the tips under the bumper; truck: the stacks behind the cab
+      case 'rear': if (model.id === 'truck') set(Math.PI - 0.7, 0.14, 6.6, 0, gy + 1.25, 0.2); else set(Math.PI - 0.36, 0.14, 3.0, 0, gy + 0.12, -sz.len / 2); break;
       case 'rear3q': set(Math.PI - 0.75, 0.2, B * 0.95, 0, mid, -0.2); break;
       case 'top': set(0.6, 0.72, B * 0.95, 0, mid, 0); break;
       case 'glass': set(0.95, 0.16, B * 0.8, 0, mid + 0.25, 0); break;
@@ -409,13 +410,17 @@ export class Garage {
     const cp = Math.cos(c.pitch), cam = this.camera;
     // portrait phones: a wider lens and a step back so the whole car fits the narrow screen
     const W = innerWidth, H = innerHeight, por = clamp((1.3 - W / Math.max(1, H)) / 0.84, 0, 1);
-    const fov = 42 + 18 * por, dist = c.dist * (1 + 0.6 * por);
-    if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    const dist = c.dist * (1 + 0.6 * por);
     cam.position.set(c.tgt.x + Math.sin(c.yaw) * cp * dist, Math.max(0.12, c.tgt.y + Math.sin(c.pitch) * dist), c.tgt.z + Math.cos(c.yaw) * cp * dist);
     // stay inside the room
     cam.position.x = clamp(cam.position.x, -ROOM.w / 2 + 0.4, ROOM.w / 2 - 0.4);
     cam.position.z = clamp(cam.position.z, -ROOM.d / 2 + 0.4, ROOM.d / 2 - 0.4);
     cam.position.y = Math.min(cam.position.y, ROOM.h - 0.3);
+    // a wall stopped the step back (big truck, upright phone): widen the lens instead
+    const got = cam.position.distanceTo(c.tgt), want = Math.max(got, dist);
+    let fov = 42 + 18 * por;
+    if (want > got * 1.02) fov = Math.min(80, 2 * Math.atan(Math.tan(fov * Math.PI / 360) * want / got) * 180 / Math.PI);
+    if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.lookAt(c.tgt);
     if (cam.aspect !== W / H) { cam.aspect = W / H; cam.updateProjectionMatrix(); }
     if (Math.abs(this.shift) > 0.002 || Math.abs(this.shiftYc) > 0.002) cam.setViewOffset(W, H, this.shift * W, this.shiftYc * H, W, H); else if (cam.view && cam.view.enabled) cam.clearViewOffset();
