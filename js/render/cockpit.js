@@ -293,6 +293,7 @@ export class Cockpit {
     if (I.cage) this.buildCage();
     if (this.id === 'truck') this.buildTruckCab();
     this.buildDetails();
+    this.tuckShell();
     this.buildGlass();
     this.buildMirror();
     bake(this.static);
@@ -360,6 +361,25 @@ export class Cockpit {
     // glovebox line + passenger grab handle
     add(new THREE.BoxGeometry(0.42, 0.003, 0.004), M.gloss, -I.cluster.pos[0], D.low + 0.08, D.z + 0.035);
     add(new THREE.BoxGeometry(0.14, 0.022, 0.03), M.dash, -I.cluster.pos[0], D.top - 0.05, D.z + 0.03);
+  }
+
+  // v6.1: the cockpit copy of the lower body has ledges (belt-line crease, sill top)
+  // that reach a few cm inside the door cards: from the seat they showed as a
+  // painted diagonal band along the door (blue on the supercar). Press every
+  // vertex of the cabin section that sits inside the door plane out behind it.
+  tuckShell() {
+    const geo = this.model.lowerCk, I = this.I;
+    if (!geo || this.id === 'truck' || geo.userData.tucked) return;
+    const P = geo.attributes.position, D = I.dash, S = I.seat, out = I.door + 0.02;
+    const z0 = S.z - 0.7, z1 = D.z - 0.02, y0 = S.y - 0.12, y1 = D.top + 0.03;
+    let moved = 0;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ax = Math.abs(x);
+      if (z < z0 || z > z1 || y < y0 || y > y1 || ax < I.door * 0.6 || ax >= out) continue;
+      P.setX(i, Math.sign(x) * out); moved++;
+    }
+    if (moved) { P.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere(); }
+    geo.userData.tucked = true;
   }
 
   // v6 air vent on the dash face (faces the driver, -z): bezel, dark duct, slats, tab

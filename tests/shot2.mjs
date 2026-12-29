@@ -24,7 +24,7 @@ await p.waitForFunction(() => window.__game && window.__game.state === 'garage' 
 await p.evaluate(async (c) => {
   const g = window.__game;
   if (c.mode) g.startMode(c.mode);
-  if (c.hour != null) { g.settings.timeOfDay = 'cycle'; g.settings.cycleMinutes = 600; g.hour = c.hour; }
+  if (c.hour != null) { g.settings.timeOfDay = 'cycle'; g.settings.cycleMinutes = 600; g.hour = c.hour; g.hourTarget = c.hour; } // v6: the clock glides to hourTarget
   if (c.weather && c.weather !== 'auto') { g.settings.weather = c.weather; g.applyWeather(); g.weather.update(30, new Float64Array(5).fill(0.2)); }
   if (c.biome != null) g.debugTeleport(c.biome, c.minF || 300, c.speed || 0);
   if (c.cam) { g.rig.setMode(c.cam); g.updateCameraVisibility(); }
