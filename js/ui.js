@@ -339,10 +339,14 @@ export class UI {
     const chip = $('installBtn'), native = $('igNative');
     const standalone = UI.isStandalone();
     const plat = UI.platform();
-    $('igAndroid').classList.toggle('mine', plat === 'android');
-    $('igIos').classList.toggle('mine', plat === 'ios');
-    // the detected platform's steps first
-    if (plat === 'ios') $('igIos').parentNode.insertBefore($('igIos'), $('igAndroid'));
+    // v6.1: one tab per platform (iPhone/iPad, Android, computer); the detected one is marked and open
+    const secs = { ios: $('igIos'), android: $('igAndroid'), desktop: $('igDesktop') };
+    for (const [k, el] of Object.entries(secs)) el.classList.toggle('mine', k === plat);
+    secs[plat].parentNode.insertBefore(secs[plat], secs[plat].parentNode.firstElementChild);
+    const tabs = [...document.querySelectorAll('#install .ig-tab')];
+    const pick = (id) => { for (const tb of tabs) { const on = tb.dataset.ig === id; tb.classList.toggle('on', on); tb.setAttribute('aria-selected', on); } for (const el of Object.values(secs)) el.classList.toggle('open', el.id === id); };
+    for (const tb of tabs) { tb.classList.toggle('mine', tb.dataset.ig === secs[plat].id); tb.onclick = () => { this.game.audio.ui(); pick(tb.dataset.ig); }; }
+    pick(secs[plat].id);
     const sync = () => {
       const can = !!window.__installEvt && !window.__installed;
       native.classList.toggle('hidden', !can);
