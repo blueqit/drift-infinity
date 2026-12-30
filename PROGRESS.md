@@ -196,3 +196,10 @@
   phone Medium chase 2925 -> 2895, cockpit 3179 -> 3500 (+10%, calls 283 -> 408, tris 1.22M -> 1.66M)
   desk Medium (1280x720) chase 3034 -> 2989, cockpit 3383 -> 3448 (+2%)
   => open world unchanged; v6 cockpit detail costs ~10% on phones. Next: find the extra cockpit draws (door mirrors/new trims/vents not baked?) and trim.
+
+## Session 18 (2026-12-31) — v6.2 chunk 1: icon, install guide, lean main
+- Owner decisions: ONE endless forest road (other biomes go; snow stays as weather only); main must carry only game files.
+- NEW icon set (icons/*.png) from an AI render: blue fictional coupe drifting on a forest road, smoke shaped into ∞. any = rounded-corner transparent, maskable/apple = full bleed, favicon = tighter crop; PNGs quantized (512: 70 KB). icons/icon.svg removed (tools/icon.svg.mjs kept only as history; make_icons.mjs is obsolete). Master: /workspace/work/icon_master.png (outside repo).
+- Install guide redesigned: tabs iPhone·iPad / Android / Computer, detected device opened + green dot + "your device"; new steps for desktop Chrome/Edge/Safari-Mac, tips for iOS Chrome/Firefox, iPad, Samsung Internet, Firefox. All strings fa+en. tests/install_guide.mjs ALL PASS (iOS fa shot checked).
+- NEW tools/release.sh: copies only shipped files to main (no tests/, tools/, HANDOFF.md, PROGRESS.md) and pushes. main is NO LONGER fast-forwarded from v6-wip; always release with this script.
+- env: /workspace/work/dev/setup.sh recreates /tmp/tools playwright + :8080 server after /tmp is wiped.
