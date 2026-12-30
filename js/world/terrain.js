@@ -47,6 +47,7 @@ export const BIOMES = [
 export const WATER_LEVEL = 0;
 export const SEA_LEVEL = 0;
 
+export const FOREST_ONLY = true;
 const CELL = 1750; // biome cell size (m)
 
 export class TerrainBase {
@@ -63,6 +64,9 @@ export class TerrainBase {
   // Biome weights at (x,z) -> fills this._w, returns dominant index
   biomeWeights(x, z, out = this._w) {
     out.fill(0);
+    // v6.2: one world, one endless forest road (owner's choice). The other biome
+    // tables stay so old saves/tests read, but the map never leaves the forest.
+    if (FOREST_ONLY) { out[0] = 1; return 0; }
     // domain warp so borders are organic
     // origin sits in the middle of cell (0,0), which is always forest
     const wx = x + CELL / 2 + 380 * this.n3.noise(x / 1500, z / 1500);

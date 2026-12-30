@@ -60,8 +60,9 @@ import { BIOMES } from '../js/world/terrain.js';
     if (nan || w.surfGrip.some((g) => !(g > 0.2 && g <= 1))) fails++;
     console.log(`seed ${seed}: biomes ${[...seen].map((b) => BIOMES[b].id).join(',')} changes ${runs} longest ${(maxRun * DS / 1000).toFixed(1)} km, dirt ${dirtKm.toFixed(1)} km | weather ${[...states].join(',')} maxWet ${maxWet.toFixed(2)} maxSnow ${maxSnow.toFixed(2)} lightning ${bolts} NaN ${nan}`);
   }
-  const okB = allBiomes.size === BIOMES.length, okW = WEATHER_STATES.every((s) => allWeather.has(s));
-  console.log(`all biomes appear: ${okB ? 'PASS' : 'FAIL'} (${[...allBiomes].length}/${BIOMES.length}); all weather appears: ${okW ? 'PASS' : 'FAIL'} (${[...allWeather].join(',')})`);
+  const okB = allBiomes.size === 1 && allBiomes.has(0), // v6.2: forest only
+    okW = WEATHER_STATES.every((s) => allWeather.has(s));
+  console.log(`forest only: ${okB ? 'PASS' : 'FAIL'} (${[...allBiomes].length} biome); all weather appears: ${okW ? 'PASS' : 'FAIL'} (${[...allWeather].join(',')})`);
   // forced weather
   const f = new WeatherSystem(3); f.setForced('snow'); const wt = new Float64Array(BIOMES.length); wt[1] = 1;
   for (let k = 0; k < 400; k++) f.update(0.5, wt);

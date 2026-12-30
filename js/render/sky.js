@@ -203,10 +203,10 @@ void main(){
   float r = length(wp.xz - modelMatrix[3].xz);
   float ramp = smoothstep(uInner, uInner + 1800.0, r);
   vec2 p = wp.xz / 2600.0;
-  float h = uBaseH + ramp * (mtn(p) * 620.0 - 120.0);
+  float h = uBaseH + ramp * (mtn(p) * 300.0 - 70.0);
   float e = 30.0 / 2600.0;
-  float hx = uBaseH + ramp * (mtn(p + vec2(e, 0.0)) * 620.0 - 120.0);
-  float hz = uBaseH + ramp * (mtn(p + vec2(0.0, e)) * 620.0 - 120.0);
+  float hx = uBaseH + ramp * (mtn(p + vec2(e, 0.0)) * 300.0 - 70.0);
+  float hz = uBaseH + ramp * (mtn(p + vec2(0.0, e)) * 300.0 - 70.0);
   vN = normalize(vec3(h - hx, 30.0, h - hz));
   wp.y = h; vH = h; vR = r; vWP = wp.xz;
   vec4 mv = viewMatrix * wp;
@@ -229,7 +229,7 @@ void main(){
   float nz = vnoise(vWP / 140.0) * 0.6 + vnoise(vWP / 37.0) * 0.4;
   vec3 forest = uGrassC * (0.55 + 0.35 * nz);
   vec3 rock = uRockC * (0.6 + 0.6 * nz) * (0.82 + 0.3 * sin(vH * 0.06 + nz * 4.0)) * (0.85 + 0.3 * vnoise(vWP / 11.0));
-  float rk = smoothstep(120.0, 320.0, vH + slope * 260.0 + nz * 80.0);
+  float rk = smoothstep(300.0, 460.0, vH + slope * 200.0 + nz * 80.0); // v6.2: wooded hills, rock only on steep crests
   vec3 base = mix(forest, rock, rk);
   float sn = max(smoothstep(520.0, 620.0, vH + n.y * 40.0 + nz * 60.0) * uSnow, uSnowCoverR * smoothstep(50.0, 150.0, vH)) * smoothstep(0.45, 0.75, n.y);
   base = mix(base, vec3(0.86, 0.89, 0.95), sn);
@@ -331,7 +331,7 @@ export class Sky {
       ...U,
       uBaseH: { value: 20 }, uInner: { value: 800 },
       uSunW: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Color() }, uHemi: { value: new THREE.Color() },
-      uRockC: { value: new THREE.Color(0.32, 0.31, 0.32) }, uGrassC: { value: new THREE.Color(0.18, 0.24, 0.14) }, uSnow: { value: 1 }, uSnowCoverR: { value: 0 },
+      uRockC: { value: new THREE.Color(0.32, 0.31, 0.32) }, uGrassC: { value: new THREE.Color(0.18, 0.24, 0.14) }, uSnow: { value: 0 }, uSnowCoverR: { value: 0 },
     };
     const ringGeo = new THREE.RingGeometry(700, 9000, 320, 48);
     ringGeo.rotateX(-Math.PI / 2);
