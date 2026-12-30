@@ -35,6 +35,10 @@ import { loadSettings, saveSettings, loadTune, saveTune, loadBest, saveBest, PRE
 import { clamp, lerp, smoothstep } from './util.js';
 
 const SPAWN_F = 200;
+// v6.2: one fixed world (no seed for the player); the drive is saved and resumed
+const WORLD_SEED = 1405;
+const HOME_KEY = 'driftinf.world.v1';
+function loadHome() { try { const o = JSON.parse(localStorage.getItem(HOME_KEY) || 'null'); if (o && o.f > SPAWN_F) return Math.floor(o.f); } catch (e) { /* ignore */ } return SPAWN_F; }
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // PWA install: Chrome fires beforeinstallprompt once, possibly before the game
@@ -132,7 +136,8 @@ class Game {
     addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') this.wake(); }, { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
     this.setProgress(0.36, t('loading'));
-    await this.buildWorld(s.seed, true);
+    this.homeF = loadHome();
+    await this.buildWorld(WORLD_SEED, true);
     this.applyGraphics();
     this.applyTimeOfDay(true);
     this.applyWeather(true);
@@ -154,7 +159,10 @@ class Game {
     for (const m of this.markers) this.scene.remove(m.obj);
     this.markers = [];
     this.world = new World(seed);
-    this.world.ensureRoad(4000);
+    // resume: generate the road up to the saved spot (sequential; ~0.2 s per 200 km on a desktop)
+    const hf = this.homeF || SPAWN_F;
+    if (hf > SPAWN_F) { for (let k = this.world.road.nReady; this.world.road.nReady < hf + 1800; k += 6000) { this.world.ensureRoad(Math.min(k + 6000, hf + 1800) * DS); this.world.road.trim(hf - 3000); } }
+    this.world.ensureRoad(Math.max(4000, (hf + 1800) * DS));
     this.weather = new WeatherSystem(seed);
     this.weather.setForced(this.settings.weather);
     this.terrain = new TerrainManager(this.scene, this.world, this.propMats, this.vegShared);
@@ -167,12 +175,12 @@ class Game {
     this.traffic = new Traffic(this.scene, this.world);
     this.traffic.setLevel(this.settings.traffic);
     this.ai = new AutoPilot(this.world, { aggr: 0.82, drift: true, maxSpeed: 40 });
-    this.placeCar(SPAWN_F);
-    this.addStartGate();
-    const fr = this.world.road.frameAt(SPAWN_F, {});
+    this.placeCar(hf);
+    if (hf === SPAWN_F) this.addStartGate();
+    const fr = this.world.road.frameAt(hf, {});
     let done = false, iter = 0;
     while (!done && iter < 500) {
-      const a = this.roads.update(fr.x, fr.z, SPAWN_F, 30);
+      const a = this.roads.update(fr.x, fr.z, hf, 30);
       const b = this.terrain.update(fr.x, fr.z, 40);
       done = a && b;
       iter++;
@@ -185,6 +193,17 @@ class Game {
     this.precompile();
     if (!initial) this.ui.hide('loading');
     this.skids.clear(); this.tracks.clear(); this.smoke.clear();
+  }
+  // saved spot on the endless road (road sample index of the car)
+  saveHome(f) {
+    this.homeF = Math.max(SPAWN_F, Math.floor(f));
+    try { localStorage.setItem(HOME_KEY, JSON.stringify({ f: this.homeF, t: Date.now() })); } catch (e) { /* private mode */ }
+  }
+  homeKm() { return Math.max(0, ((this.homeF || SPAWN_F) - SPAWN_F) * DS / 1000); }
+  // back to the very start of the road (rebuilds the world there)
+  async restartFromStart() {
+    this.saveHome(SPAWN_F);
+    await this.newWorld(WORLD_SEED);
   }
   async newWorld(seed) {
     await this.buildWorld(seed, false);
@@ -579,7 +598,7 @@ class Game {
   // a parked car at the start line: placed, then settled on its springs with
   // physics only (no rendering)
   parkCar() {
-    this.placeCar(SPAWN_F);
+    this.placeCar(this.homeF || SPAWN_F);
     const v = this.vehicle;
     for (let k = 0; k < 240; k++) v.step(1 / 120, { throttle: 0, brake: 1, handbrake: 1, steer: 0 }, { auto: true, abs: false, tcs: false, esc: false, autoClutch: true });
     this.prev = { pos: v.pos.slice(), q: v.q.slice() };
@@ -611,7 +630,7 @@ class Game {
     this.ui.setHudVisible(true);
     this.ui.updateTouchLayout();
     this.drift.reset();
-    this.placeCar(SPAWN_F);
+    this.placeCar(this.homeF || SPAWN_F);
     if (this.traffic) this.traffic.clearAll();
     this.rig.orbit.noAuto = false;
     this.acc = 0;
@@ -916,6 +935,11 @@ class Game {
     const far = Math.abs(v.wheels[0].lateral) > 45;
     if (far) this.offTimer += dt; else this.offTimer = 0;
     if (this.flipTimer > 2.5 || this.offTimer > 6) this.resetCarOnRoad();
+    // v6.2: remember where the drive is (every 2 s, only while the car is on the road and upright)
+    if (this.state === 'playing') {
+      this._homeT = (this._homeT || 0) + dt;
+      if (this._homeT > 2 && this.flipTimer === 0 && Math.abs(v.wheels[0].lateral) < EDGE && v.upright > 0.8) { this._homeT = 0; if (Math.abs(f - (this.homeF || 0)) > 3) this.saveHome(f - 4); }
+    }
     if (this.state === 'playing') {
       const onRoad = v.wheels.filter((w) => w.contact && Math.abs(w.lateral) < EDGE + 0.5).length / 4;
       if (this.mode === 'drift') {
@@ -1028,7 +1052,7 @@ class Game {
     {
       const k = 1 - Math.exp(-dt * 0.6);
       const gC = [0, 0, 0], rC = [0, 0, 0]; let snow = 0;
-      for (let b = 0; b < w.length; b++) { for (let c = 0; c < 3; c++) { gC[c] += BIOMES[b].grass[c] * w[b]; rC[c] += BIOMES[b].rock[c] * w[b]; } snow += (b === 2 ? 0.1 : b === 1 ? 1 : 0.5) * w[b]; }
+      for (let b = 0; b < w.length; b++) { for (let c = 0; c < 3; c++) { gC[c] += BIOMES[b].grass[c] * w[b]; rC[c] += BIOMES[b].rock[c] * w[b]; } snow += (b === 1 ? 1 : 0) * w[b]; } // v6.2: no snow caps on the forest hills
       if (this._teleported) { U.uBiomeGrass.value.setRGB(...gC); this._teleported = false; }
       const tc = this._tc || (this._tc = new THREE.Color());
       U.uBiomeGrass.value.lerp(tc.setRGB(gC[0], gC[1], gC[2]), k);

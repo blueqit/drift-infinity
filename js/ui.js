@@ -451,16 +451,12 @@ export class UI {
       for (const el of document.querySelectorAll('#about .panel > :not(.panel-head)')) box.appendChild(el.cloneNode(true));
       add(box);
     } else if (this.setTab === 'world') {
-      const inp = document.createElement('input'); inp.type = 'number'; inp.value = s.seed; inp.min = 0; inp.max = 2147483647; inp.style.width = '140px';
-      add(this.field(t('seed'), inp));
-      const rnd = document.createElement('button'); rnd.className = 'btn ghost small'; rnd.textContent = t('randomize');
-      rnd.onclick = () => { inp.value = Math.floor(Math.random() * 1e9); };
-      const ap = document.createElement('button'); ap.className = 'btn small'; ap.textContent = t('apply');
-      ap.onclick = () => { const v = Math.abs(parseInt(inp.value, 10)) % 2147483647 || 1; s.seed = v; save(); this.hide('settings'); g.newWorld(v); this.applyLang(); };
-      add(this.field(t('seed') + ': ' + num(s.seed), document.createElement('span')));
-      const wrap = document.createElement('div'); wrap.style.display = 'flex'; wrap.style.gap = '8px'; wrap.append(rnd, ap);
-      add(this.field('', wrap));
-      const p = document.createElement('p'); p.className = 'help'; p.textContent = t('seedHint'); p.style.gridColumn = '1/-1'; add(p);
+      // v6.2: one endless forest road; the drive is saved and continues where it stopped
+      add(this.field(t('worldProgress'), Object.assign(document.createElement('b'), { textContent: num(g.homeKm(), 1) + ' ' + t('km') })));
+      const rs = document.createElement('button'); rs.className = 'btn ghost small'; rs.textContent = t('worldRestart');
+      rs.onclick = () => { if (!confirm(t('worldRestartQ'))) return; this.hide('settings'); g.restartFromStart(); };
+      add(this.field('', rs));
+      const p = document.createElement('p'); p.className = 'help'; p.textContent = t('worldHint'); p.style.gridColumn = '1/-1'; add(p);
     } else if (this.setTab === 'audio') {
       for (const k of ['master', 'engine', 'sfx', 'ambience']) {
         const sl = this.slider(0, 1, 0.05, () => s.volume[k] ?? 0.7, (v) => { s.volume[k] = v; save(); g.audio.setVolumes(s.volume); }, (v) => num(Math.round(v * 100)) + '%');
