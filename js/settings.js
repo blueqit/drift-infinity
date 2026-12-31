@@ -113,7 +113,7 @@ export function defaultSettings() {
     autoClutch: true,
     showMap: true,
     volume: { master: 0.8, engine: 0.85, sfx: 0.8, ambience: 0.7 },
-    controls: { steerSensitivity: 1.0, deadzone: 0.08, linearity: 1.4, steerSpeed: 1.0, touchMode: 'buttons', vibration: true, pedals: 'sliders' }, // v6 pedals: sliders | pedals
+    controls: { steerSensitivity: 1.0, deadzone: 0.08, linearity: 1.4, steerSpeed: 1.0, touchMode: 'buttons', vibration: true },
     keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)),
     seed: Math.floor(Math.random() * 1e9),
     showFps: false,
@@ -177,13 +177,12 @@ export function loadSettings() {
         if (!['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(s.weather)) s.weather = 'clear';
         if (!['dawn', 'day', 'sunset', 'night'].includes(s.timeOfDay)) s.timeOfDay = 'day';
         delete s.cycleMinutes;
-        if (!old.controls || !old.controls.pedals) s.controls.pedals = 'sliders';
         s.v = 7; saveSettings(s);
       }
       if (!['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(s.weather)) s.weather = 'clear';
       if (!['dawn', 'day', 'sunset', 'night'].includes(s.timeOfDay)) s.timeOfDay = 'day';
       if (!['twoway', 'oneway'].includes(s.road)) s.road = 'twoway';
-      if (!['sliders', 'pedals'].includes(s.controls.pedals)) s.controls.pedals = 'sliders';
+      delete s.controls.pedals; // v6.2: touch sliders removed, pedals only
       delete s.cycleMinutes;
       if (s.gfx) for (const k of Object.keys(s.gfx)) if (!(k in PRESETS.medium)) delete s.gfx[k];
       if (s.keys) for (const k of Object.keys(s.keys)) if (!DEFAULT_KEYS[k]) delete s.keys[k];
