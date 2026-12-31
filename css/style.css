@@ -386,7 +386,8 @@ svg { fill: currentColor; }
   .gh-offline { display: none; }
   .gh-stats { gap: 10px; margin-top: 2px; }
   .gh-dots { bottom: calc(74px + var(--sab)); }
-  .gh-arrow { width: 50px; height: 50px; }
+  .gh-nav { top: 58%; }
+.gh-arrow { width: 50px; height: 50px; }
   .cust-opts { max-height: 30vh; gap: 3px; }
   .custom { gap: 4px; padding-top: 6px; }
   .cust-head b { font-size: 15px; }
@@ -423,3 +424,87 @@ svg { fill: currentColor; }
   .btn.primary.gh-start { min-width: 0; width: 100%; }
 }
 body.in-garage .rotate.enabled { display: none; }
+
+/* ======================================================================
+   v6.2 UI refresh: one calm design language for menu, garage, customize,
+   sheets and settings. Frosted surfaces, soft borders, 14 px radii, one
+   electric-blue accent, bigger touch targets. Blur is used only on screens
+   that sit over a still (sleeping) garage, never over the driving HUD.
+   ====================================================================== */
+:root {
+  --surf: rgba(16, 28, 56, 0.72);
+  --surf-hi: rgba(28, 46, 86, 0.78);
+  --stroke: rgba(160, 196, 255, 0.16);
+  --stroke-hi: rgba(160, 196, 255, 0.34);
+  --r: 14px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+/* buttons */
+.btn { border-radius: var(--r); min-height: 46px; padding: 11px 20px; letter-spacing: 0.01em; background: linear-gradient(180deg, #4a95ff 0%, #2563f0 100%); box-shadow: 0 6px 20px rgba(37, 99, 240, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28); }
+.btn:active { transform: scale(0.97); filter: brightness(0.95); }
+.btn.ghost { background: rgba(255, 255, 255, 0.06); border: 1px solid var(--stroke); color: #e6eeff; }
+.btn.ghost:hover { background: rgba(255, 255, 255, 0.1); border-color: var(--stroke-hi); }
+.btn.small { min-height: 38px; padding: 7px 14px; border-radius: 12px; }
+.chip { background: var(--surf); border-color: var(--stroke); font-weight: 600; min-height: 40px; display: inline-flex; align-items: center; }
+.ibtn.round { width: 46px; height: 46px; background: var(--surf); border-color: var(--stroke); box-shadow: var(--shadow); }
+.ibtn.round:active, .chip:active { background: rgba(47, 123, 255, 0.35); }
+
+/* garage: car card (start side) */
+.gh-car { top: calc(62px + var(--sat)); padding: 10px 16px 12px; border-radius: 18px; background: linear-gradient(160deg, rgba(16, 28, 56, 0.7), rgba(10, 18, 40, 0.5)); border: 1px solid var(--stroke); box-shadow: var(--shadow); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); min-width: 220px; text-shadow: none; }
+.gh-car > b { font-style: normal; transform: none; padding: 0; font-size: clamp(20px, 3vw, 28px); letter-spacing: 0; }
+.gh-car > b::after { display: none; }
+.gh-car > span { align-self: flex-start; margin-top: 4px; padding: 3px 10px; border-radius: 999px; background: rgba(94, 200, 255, 0.12); border: 1px solid rgba(94, 200, 255, 0.3); font-size: 12px; }
+.gh-stats { flex-direction: row; gap: 16px; margin-top: 10px; }
+.gh-stats div { display: flex; flex-direction: column; gap: 2px; min-width: 76px; }
+.gh-stats small { font-size: 11px; color: var(--dim); }
+.gh-stats b { font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gh-stats i { margin-top: 4px; }
+.gh-stats i { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); position: relative; overflow: hidden; }
+.gh-stats i::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(var(--f) * 100%); border-radius: 4px; background: linear-gradient(90deg, #2f7bff, #5ec8ff); }
+/* garage: arrows, dots, bottom dock */
+.gh-nav { top: 58%; }
+.gh-arrow { width: 50px; height: 50px; background: var(--surf); border-color: var(--stroke); box-shadow: var(--shadow); }
+.gh-arrow svg { width: 26px; height: 26px; }
+.gh-dots { bottom: calc(92px + var(--sab)); }
+.gh-dots i { width: 6px; height: 6px; }
+.gh-dots i.on { width: 20px; background: #fff; box-shadow: 0 0 10px rgba(94, 200, 255, 0.8); }
+.gh-bottom { bottom: calc(12px + var(--sab)); }
+.btn.primary.gh-start { display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-style: normal; letter-spacing: 0.06em; font-size: 20px; min-height: 58px; border-radius: 18px; min-width: min(280px, 40vw); background: linear-gradient(180deg, #4f9cff 0%, #2160ee 100%); box-shadow: 0 10px 30px rgba(33, 96, 238, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+[dir=rtl] .btn.primary.gh-start { letter-spacing: 0; }
+.gh-play { width: 22px; height: 22px; flex: none; }
+.gh-side { min-height: 50px; border-radius: 16px; background: var(--surf); }
+.gh-best { background: none; }
+
+/* customize: a bottom sheet */
+.custom { gap: 8px; padding-top: 12px; background: linear-gradient(180deg, rgba(14, 26, 54, 0.9), rgba(8, 16, 36, 0.96)); border-top: 1px solid var(--stroke); border-radius: 22px 22px 0 0; box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.45); }
+.custom::before { content: ''; align-self: center; width: 40px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.22); margin: -4px 0 2px; }
+.cust-head b { font-size: 18px; }
+.ccat { border-radius: 999px; padding: 8px 15px; background: rgba(255, 255, 255, 0.05); border-color: var(--stroke); color: #c9d8f5; }
+.ccat.on { background: #fff; color: #0b1a3a; box-shadow: 0 4px 14px rgba(255, 255, 255, 0.18); }
+.pchip { border-radius: 999px !important; background: rgba(255, 255, 255, 0.05); border-color: var(--stroke); min-height: 38px; padding: 7px 14px; font-size: 13px; }
+.pchip.on { background: rgba(47, 123, 255, 0.9); color: #fff; box-shadow: 0 4px 14px rgba(47, 123, 255, 0.4); }
+.swatch { width: 34px; height: 34px; border: 2px solid rgba(255, 255, 255, 0.18); }
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(47, 123, 255, 0.9), inset 0 -6px 10px rgba(0, 0, 0, 0.3); }
+
+/* panels / sheets / settings */
+.panel { background: linear-gradient(170deg, rgba(18, 31, 62, 0.97), rgba(9, 17, 38, 0.97)); border-color: var(--stroke); border-radius: 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.panel-head { background: rgb(17, 30, 60); box-shadow: 0 -26px 0 rgb(17, 30, 60), -28px 0 0 rgb(17, 30, 60), 28px 0 0 rgb(17, 30, 60), -28px -26px 0 rgb(17, 30, 60), 28px -26px 0 rgb(17, 30, 60); }
+.panel h2 { font-size: 21px; }
+.tabs { gap: 4px; padding: 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--stroke); width: fit-content; max-width: 100%; }
+.tabs button { border-radius: 10px; padding: 8px 14px; background: none; color: var(--dim); }
+.tabs button.on { background: #fff; color: #0b1a3a; border-color: transparent; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); }
+.field { border-bottom-color: rgba(160, 196, 255, 0.07); }
+.field select, .field input[type=text], .field input[type=number] { background: rgba(255, 255, 255, 0.06); border-color: var(--stroke); border-radius: 10px; padding: 8px 10px; }
+.schip { border-radius: 999px; background: rgba(255, 255, 255, 0.05); border-color: var(--stroke); padding: 8px 14px; }
+.schip.on { background: #fff; color: #0b1a3a; border-color: transparent; box-shadow: 0 4px 14px rgba(255, 255, 255, 0.16); }
+.schip.on small { color: #2563f0; }
+.schip.on .si svg { filter: drop-shadow(0 0 0 #0b1a3a); }
+.sgroup h3 { color: var(--dim) !important; font-weight: 700; letter-spacing: 0.02em; }
+.gh-car { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 12px; }
+.gh-car > span { margin-top: 0; align-self: center; }
+.gh-car .gh-stats { grid-column: 1 / -1; }
+.gh-nav { top: 63%; }
+/* range sliders: one neutral track + white thumb (no direction-dependent fill, so RTL reads right) */
+.field input[type=range] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); outline: none; width: 140px; }
+.field input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 0 0 4px rgba(47, 123, 255, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4); }
+.field input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 0 0 4px rgba(47, 123, 255, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4); }

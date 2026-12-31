@@ -36,6 +36,7 @@
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="1.6"/></symbol>
     <symbol id="i-steerL" viewBox="0 0 48 48"><path d="M30 10L14 24l16 14" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-steerR" viewBox="0 0 48 48"><path d="M18 10l16 14-16 14" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 001.5.86l10.4-6.5a1 1 0 000-1.72L9.5 4.64A1 1 0 008 5.5z"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.3 2.5h3.4l.5 2.6 1.6.9 2.5-.9 1.7 2.9-2 1.8v1.9l2 1.8-1.7 2.9-2.5-.9-1.6.9-.5 2.6h-3.4l-.5-2.6-1.6-.9-2.5.9-1.7-2.9 2-1.8V11l-2-1.8 1.7-2.9 2.5.9 1.6-.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
     <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 3a5 5 0 00-4.8 6.4L3.3 15.8a2.1 2.1 0 003 3l6.4-6.4A5 5 0 0019 7.5l-2.8 2.8-2.6-.6-.6-2.6L15.8 4.3A5 5 0 0014.5 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <linearGradient id="pedalMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c8d2e6"/><stop offset="0.5" stop-color="#7d8aa6"/><stop offset="1" stop-color="#4a5670"/></linearGradient>
@@ -73,7 +74,7 @@
   <div class="gh-dots" id="ghDots" dir="ltr"></div>
   <footer class="gh-bottom">
     <button class="btn ghost gh-side" id="customBtn"><svg><use href="#i-wrench"/></svg><span data-i18n="customize">Customize</span></button>
-    <button class="btn primary gh-start" id="startBtn" data-i18n="start">START</button>
+    <button class="btn primary gh-start" id="startBtn"><svg class="gh-play"><use href="#i-play"/></svg><span data-i18n="start">START</span></button>
     <span class="gh-side gh-best" id="ghBest"></span>
   </footer>
   <div id="custom" class="custom">
