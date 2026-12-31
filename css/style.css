@@ -397,16 +397,6 @@ svg { fill: currentColor; }
   .cust-opts.tall { max-height: 48vh; }
 }
 /* ===================== v6 analogue pedal sliders ===================== */
-.tslider { display: none; position: relative; width: 62px; height: min(190px, 46vh); border-radius: 18px; background: linear-gradient(180deg, rgba(8, 18, 42, 0.55), rgba(8, 18, 42, 0.75)); border: 1px solid rgba(120, 170, 255, 0.3); overflow: hidden; pointer-events: auto; touch-action: none; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.04); }
-.tslider .sfill { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform-origin: 50% 100%; transform: scaleY(0); }
-.tslider.gas .sfill { background: linear-gradient(0deg, rgba(47, 123, 255, 0.95), rgba(94, 200, 255, 0.75)); }
-.tslider.brake .sfill { background: linear-gradient(0deg, rgba(255, 70, 85, 0.95), rgba(255, 140, 120, 0.7)); }
-.tslider .sknob { position: absolute; left: 6px; right: 6px; height: 22px; bottom: 0; border-radius: 9px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
-.tslider span { position: absolute; top: 8px; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 900; letter-spacing: 0.1em; color: rgba(225, 238, 255, 0.85); text-shadow: 0 1px 3px #000; pointer-events: none; }
-.tslider::before { content: ''; position: absolute; inset: 30px 26px 10px; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.14) 0 2px, transparent 2px 14px); pointer-events: none; }
-.tslider.brake { width: 70px; }
-#hud.pedal-sliders .tslider { display: block; }
-#hud.pedal-sliders .pedal { display: none; }
 
 /* v6: racing-title type (bold italic, brush accent) on the garage — inspired by modern open-world racers' clean title screens */
 .gh-car > b { font-style: italic; letter-spacing: 0.01em; transform: skewX(-6deg); transform-origin: 0 100%; position: relative; padding-inline-end: 10px; }

@@ -3,8 +3,8 @@ export const STR = {
   en: {
     // v6 garage home + start sheet + pedal sliders
     customize: 'Customize', start: 'START', drive: 'Drive', done: 'Done', setup: 'Ride setup', modeL: 'Mode', road: 'Road', twoway: 'Two-way', oneway: 'One-way',
-    trafficHeavy: 'Heavy', prevCar: 'Previous car', nextCar: 'Next car', pedals: 'Throttle & brake (touch)', pedalSliders: 'Sliders (analogue)', pedalClassic: 'Pedals', garagePhoto: 'Garage photo',
-    swipeHint: 'Swipe or use the arrows to change car', engineOpen: 'Engine bay', hp: 'hp', drivingLbl: 'Driving', mainGarage: 'Garage',
+    trafficHeavy: 'Heavy', prevCar: 'Previous car', nextCar: 'Next car', garagePhoto: 'Garage photo',
+    swipeHint: 'Use the arrows to change car · drag to look around', engineOpen: 'Engine bay', hp: 'hp', drivingLbl: 'Driving', mainGarage: 'Garage',
     title: 'DRIFT', titleSub: 'INFINITY', tagline: 'One endless world. Every kilometre new.',
     play: 'Play', drift: 'Drift', driftDesc: 'Chain slides, build combos, chase the high score.',
     free: 'Free Drive', freeDesc: 'Cruise one endless open world — forests, mountains, desert, lakes.',
@@ -66,8 +66,8 @@ export const STR = {
   fa: {
     // v6
     customize: 'سفارشی‌سازی', start: 'شروع', drive: 'حرکت', done: 'تمام', setup: 'تنظیم مسیر', modeL: 'حالت', road: 'جاده', twoway: 'دوطرفه', oneway: 'یک‌طرفه',
-    trafficHeavy: 'سنگین', prevCar: 'خودروی قبلی', nextCar: 'خودروی بعدی', pedals: 'گاز و ترمز (لمسی)', pedalSliders: 'اسلایدر (پیوسته)', pedalClassic: 'پدال', garagePhoto: 'عکس گاراژ',
-    swipeHint: 'برای عوض کردن خودرو بکشید یا از فلش‌ها استفاده کنید', engineOpen: 'محفظهٔ موتور', hp: 'اسب بخار', drivingLbl: 'رانندگی', mainGarage: 'گاراژ',
+    trafficHeavy: 'سنگین', prevCar: 'خودروی قبلی', nextCar: 'خودروی بعدی', garagePhoto: 'عکس گاراژ',
+    swipeHint: 'برای عوض کردن خودرو از فلش‌ها استفاده کنید · برای چرخاندن دوربین بکشید', engineOpen: 'محفظهٔ موتور', hp: 'اسب بخار', drivingLbl: 'رانندگی', mainGarage: 'گاراژ',
     title: 'دریفت', titleSub: 'بی‌نهایت', tagline: 'یک جهان بی‌پایان. هر کیلومتر تازه.',
     play: 'بازی', drift: 'دریفت', driftDesc: 'سُرخوردن‌ها را زنجیر کن، کمبو بساز و رکورد بزن.',
     free: 'آزاد', freeDesc: 'در یک جهان باز بی‌پایان برانید — جنگل، کوهستان، کویر و دریاچه.',

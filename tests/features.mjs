@@ -62,27 +62,15 @@ await p.evaluate(({ x, y }) => { const el = document.getElementById('tGas'); el.
 const tOut = await p.evaluate(() => window.__game.input.poll(1 / 60, 10));
 await p.evaluate(() => document.getElementById('tGas').dispatchEvent(new PointerEvent('pointerup', { pointerId: 5, bubbles: true })));
 ok('touch gas pedal ' + tOut.throttle.toFixed(2), tOut.throttle > 0.5);
-// v6 analogue slider: higher on the track = more throttle
-await p.evaluate(() => { window.__game.settings.controls.pedals = 'sliders'; window.__game.ui.updateTouchLayout(); });
-const sb = await p.locator('#sGas').boundingBox();
-const sl = await p.evaluate(({ x, y0, y1 }) => {
-  const el = document.getElementById('sGas'); el.setPointerCapture = () => {}; el.hasPointerCapture = () => true;
-  el.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y0, pointerId: 6, bubbles: true }));
-  const low = window.__game.input.poll(1 / 60, 10).throttle;
-  el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y1, pointerId: 6, bubbles: true }));
-  const high = window.__game.input.poll(1 / 60, 10).throttle;
-  el.dispatchEvent(new PointerEvent('pointerup', { pointerId: 6, bubbles: true }));
-  const off = window.__game.input.poll(1 / 60, 10).throttle;
-  return { low: +low.toFixed(2), high: +high.toFixed(2), off: +off.toFixed(2) };
-}, { x: sb.x + sb.width / 2, y0: sb.y + sb.height * 0.85, y1: sb.y + sb.height * 0.1 });
-ok('touch throttle slider analogue ' + JSON.stringify(sl), sl.low > 0.05 && sl.low < 0.4 && sl.high > 0.9 && sl.off === 0);
+// v6.2: the touch sliders are gone (pedals only)
+ok('no throttle/brake sliders', await p.evaluate(() => !document.getElementById('sGas') && !document.getElementById('sBrake')));
 // only two modes, Time Attack is gone everywhere
 ok('only free + drift modes', await p.evaluate(() => { const g = window.__game; g.ui.openSheet(); const m = [...document.querySelectorAll('#sheetBody [data-key=mode] .schip')].map((b) => b.dataset.v).sort().join(','); g.ui.hide('startSheet'); return m === 'drift,free' && !document.body.innerHTML.includes('Time Attack') && !document.body.innerHTML.includes('تایم اتک'); }));
 // RTL (Persian) + touch: the LEFT steering button must steer left (leftward yaw)
 await p.evaluate(() => { const g = window.__game; g.settings.lang = 'fa'; g.ui.applyLang(); g.settings.controls.touchMode = 'buttons'; g.ui.touchCapable = true; g.ui.updateTouchLayout(); g.startMode('free'); g.autopilot = false; });
 const lr = await p.evaluate(() => {
   const r1 = document.getElementById('tLeft').getBoundingClientRect(), r2 = document.getElementById('tRight').getBoundingClientRect();
-  const sl = window.__game.settings.controls.pedals === 'sliders'; const gas = document.getElementById(sl ? 'sGas' : 'tGas').getBoundingClientRect(), brk = document.getElementById(sl ? 'sBrake' : 'tBrake').getBoundingClientRect();
+  const gas = document.getElementById('tGas').getBoundingClientRect(), brk = document.getElementById('tBrake').getBoundingClientRect();
   return { leftX: r1.left, rightX: r2.left, gasX: gas.left, brakeX: brk.left, W: innerWidth, dir: document.documentElement.dir };
 });
 ok('fa: ◀ is left of ▶, pedals bottom-right (brake left of gas) ' + JSON.stringify(lr), lr.dir === 'rtl' && lr.leftX < lr.rightX && lr.rightX < lr.W * 0.4 && lr.gasX > lr.W * 0.6 && lr.brakeX < lr.gasX);

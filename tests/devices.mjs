@@ -199,8 +199,7 @@ if (touch) {
   const yr = await yawWhile(() => touchDown(R.x, R.y), touchUp);
   ok(`touch ◀ steers left / ▶ right`, yl.yaw > 0.05 && yr.yaw < -0.05 && yl.steer < 0 && yr.steer > 0, `yawL=${yl.yaw.toFixed(2)} yawR=${yr.yaw.toFixed(2)} steerL=${yl.steer.toFixed(2)} steerR=${yr.steer.toFixed(2)}`);
   // v6: analogue sliders are the default (finger height = amount); classic pedals otherwise
-  const sl = await p.evaluate(() => document.getElementById('hud').classList.contains('pedal-sliders'));
-  const G = await center(sl ? '#sGas' : '#tGas'), B = await center(sl ? '#sBrake' : '#tBrake');
+  const G = await center('#tGas'), B = await center('#tBrake');
   if (sl) { G.y = G.bb.y + G.bb.height * 0.12; B.y = B.bb.y + B.bb.height * 0.12; }
   const vw = await p.evaluate(() => ({ w: innerWidth, h: innerHeight }));
   ok('pedals bottom-right, brake left of gas', G.x > vw.w * 0.55 && B.x < G.x && G.bb.y + G.bb.height > vw.h * 0.6);

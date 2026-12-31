@@ -144,7 +144,7 @@ export class UI {
     if (this.custCat) { const c = CATEGORIES.find((x) => x.id === this.custCat); if (c && c.cam === 'engine') g.car3d.engineView(true); g.garage.focus(c ? c.cam : 'home'); }
     this.refreshGarage();
   }
-  // drag = orbit, quick horizontal swipe = change car, pinch / wheel = zoom
+  // drag = orbit, pinch / wheel = zoom (cars change with the arrows only)
   bindGaragePointer() {
     const cv = this.game.canvas, ptrs = new Map();
     let sw = null, pinch = 0;
@@ -169,13 +169,7 @@ export class UI {
     const up = (e) => {
       if (!ptrs.has(e.pointerId)) return;
       ptrs.delete(e.pointerId);
-      if (sw && this.game.state === 'garage' && !this.custCat) {
-        const dx = e.clientX - sw.x, dy = e.clientY - sw.y, dt = performance.now() - sw.t;
-        if (dt < 320 && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) {
-          const G = this.game.garage.cam.g; G.yaw = sw.yaw; G.pitch = sw.pitch;
-          this.stepCar(dx < 0 ? 1 : -1);
-        }
-      }
+      // v6.2: a drag only turns the camera; cars change with the arrows only (a fast orbit drag used to skip to the next car)
       sw = null; if (ptrs.size < 2) pinch = 0;
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -469,7 +463,6 @@ export class UI {
         if (v === 'tilt') { const ok = await g.input.enableTilt(); if (!ok) this.toast('Gyro not available'); } else g.input.disableTilt();
         this.updateTouchLayout();
       })));
-      add(this.field(t('pedals'), this.select([['sliders', t('pedalSliders')], ['pedals', t('pedalClassic')]], () => c.pedals || 'sliders', (v) => { c.pedals = v; save(); this.updateTouchLayout(); })));
       let sl = this.slider(0.4, 2, 0.05, () => c.steerSensitivity, (v) => { c.steerSensitivity = v; save(); }); add(this.field(t('steerSensitivity'), sl.r, sl.v));
       sl = this.slider(0, 0.3, 0.01, () => c.deadzone, (v) => { c.deadzone = v; save(); }); add(this.field(t('deadzone'), sl.r, sl.v));
       sl = this.slider(1, 3, 0.05, () => c.linearity, (v) => { c.linearity = v; save(); }); add(this.field(t('linearity'), sl.r, sl.v));
@@ -623,20 +616,6 @@ export class UI {
     };
     pedal('tGas', 'throttle');
     pedal('tBrake', 'brake');
-    // v6 analogue sliders: the finger's height on the track is the amount
-    // (bottom = a light touch, top = full), shown as a fill + knob
-    const slide = (id, key) => {
-      const el = $(id), fill = el.querySelector('.sfill'), knob = el.querySelector('.sknob');
-      const setV = (v) => { T[key] = v; fill.style.transform = `scaleY(${v.toFixed(3)})`; knob.style.bottom = `calc(${(v * 100).toFixed(1)}% - ${(v * 22).toFixed(1)}px)`; };
-      hold(el, (e) => {
-        const r = el.getBoundingClientRect();
-        setV(clamp(1 - (e.clientY - r.top - 10) / (r.height - 20), 0.12, 1));
-        el.classList.add('on');
-      }, () => { setV(0); el.classList.remove('on'); });
-      setV(0);
-    };
-    slide('sGas', 'throttle');
-    slide('sBrake', 'brake');
     const hb = $('tHB');
     hold(hb, () => { T.handbrake = 1; hb.classList.add('on'); }, () => { T.handbrake = 0; hb.classList.remove('on'); });
     const edge = (id, name) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); g.audio.unlock(); g.input.touchEdges.add(name); T.active = true; });
@@ -679,8 +658,6 @@ export class UI {
     $('tWheel').classList.toggle('hidden', s.controls.touchMode !== 'wheel');
     $('tSteerBtns').classList.toggle('hidden', s.controls.touchMode !== 'buttons');
     document.querySelector('.t-shift').classList.toggle('hidden', s.transmission !== 'manual');
-    const sliders = (s.controls.pedals || 'sliders') === 'sliders';
-    $('hud').classList.toggle('pedal-sliders', sliders);
     $('rotate').classList.toggle('enabled', this.touchCapable);
   }
   updateTouchVisual(steer) {

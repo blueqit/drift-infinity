@@ -1,6 +1,6 @@
 // v6 garage home (+ pause) are still scenes: no world, physics, traffic, time or
 // weather run; only the small garage scene draws, the loop sleeps once the picture
-// is still and wakes on input; drag orbits, a quick swipe changes the car.
+// is still and wakes on input; drag orbits, a quick swipe never changes the car (arrows do).
 // usage: node tests/garage_still.mjs
 import { chromium } from '/tmp/tools/node_modules/playwright/index.mjs';
 const URL = 'http://localhost:8080/' + (process.env.APP || 'drift-infinity') + '/';
@@ -43,18 +43,20 @@ const gr = await p.evaluate(async () => {
   ev('pointerdown', 300); for (let i = 1; i <= 8; i++) { ev('pointermove', 300 + i * 20); await new Promise((r) => setTimeout(r, 400)); } ev('pointerup', 460);
   await new Promise((r) => setTimeout(r, 1500));
   const out = { sl0, drew: g.frameCount - f0, yaw: g.garage.cam.yaw - y0, car0: g.car3d.id };
-  // quick swipe right-to-left = next car
+  // v6.2: a quick swipe only turns the camera (the car must NOT change); the arrows change it
   ev('pointerdown', 500, 2); ev('pointermove', 380, 2); ev('pointermove', 300, 2); ev('pointerup', 300, 2);
   await new Promise((r) => setTimeout(r, 600));
   out.car1 = g.car3d.id;
-  document.getElementById('ghPrev').click();
+  document.getElementById('ghNext').click();
   out.car2 = g.car3d.id;
+  document.getElementById('ghPrev').click();
+  out.car3 = g.car3d.id;
   out.inGarageScene = g.car3d.root.parent === g.garage.turn;
   out.worldStill = g.world.road.nReady === road0 && g.terrain.tiles.size === tiles0 && g.traffic.cars.filter((c) => c.active).length === 0;
   return out;
 });
 check('garage: sleeps when idle, renders while orbiting', gr.sl0 && gr.drew > 2 && Math.abs(gr.yaw) > 0.05, JSON.stringify(gr));
-check('garage: swipe = next car, arrow = previous', gr.car1 !== gr.car0 && gr.car2 === gr.car0 && gr.inGarageScene, JSON.stringify(gr));
+check('garage: swipe keeps the car, arrows change it', gr.car1 === gr.car0 && gr.car2 !== gr.car0 && gr.car3 === gr.car0 && gr.inGarageScene, JSON.stringify(gr));
 check('garage: open world does not run (road, terrain, traffic unchanged)', gr.worldStill, JSON.stringify(gr));
 // start fresh, drive, pause stops simulation
 const pl = await p.evaluate(async () => {
