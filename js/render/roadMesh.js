@@ -170,7 +170,8 @@ export class RoadManager {
         float paintA = max(centre, edgeL) * (0.65 + 0.35 * mix(1.0, smoothstep(0.2, 0.6, vnoise(p * vec2(6.0, 0.8))), aaHi)) * (1.0 - dirtK);
         vec3 col = mix(asph, vec3(0.8, 0.8, 0.76), paintA);
         // ---- desert dirt track ----
-        vec4 dt = texAR(tDirt, p, 0.22, 0.07, 0.02);
+        vec4 dt = vec4(0.5, 0.42, 0.33, 0.5); // v6.2: forest only, dirt track never shows -> skip the fetch
+        if (dirtK > 0.001) dt = texAR(tDirt, p, 0.22, 0.07, 0.02);
         float ruts = smoothstep(0.55, 0.0, abs(au - 1.6)) + smoothstep(0.55, 0.0, abs(au - 3.4));
         vec3 dirtC = dt.rgb * vec3(0.92, 0.8, 0.66) * (0.95 + 0.15 * n) * (1.0 - 0.18 * ruts);
         dirtC *= 0.94 + 0.06 * sin(s * 3.1 + n * 4.0) * (1.0 - ruts); // washboard
@@ -258,7 +259,8 @@ export class RoadManager {
       normalFrag: `
         if (uDetail > 0.7) {
           vec3 na = unpackN(texture2D(tAsphaltN, p * 0.34), 1.0);
-          vec3 nd = unpackN(texture2D(tDirtN, p * 0.22), 1.2);
+          vec3 nd = na;
+          if (rDirt > 0.001) nd = unpackN(texture2D(tDirtN, p * 0.22), 1.2);
           vec3 ng = unpackN(texture2D(tGravelN, p * 0.55), 1.2);
           vec3 tn = normalize(mix(mix(na, nd, rDirt), ng, rShoulder * (1.0 - rDirt * 0.5)));
           tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), clamp(rPud + rWet * 0.75 + rDamp * 0.4 + rSnow * 0.7 + (1.0 - aaMid) * 0.7 + uNight * 0.8 * (1.0 - rDirt * 0.5), 0.0, 1.0))); // v5.1: water fills the texture -> no sparkles; at night the grazing headlight turned the grain normals into black/white speckle

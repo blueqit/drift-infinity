@@ -330,11 +330,12 @@ export class TextureFactory {
   // whose files fail to load keeps its procedural texture.
   async build(size, onProgress, opts = {}) {
     const S = size, photo = opts.photo ?? 512;
-    const PHOTO = photo ? ['grass', 'forest', 'dirt', 'gravel', 'rock', 'sand', 'bark'] : [];
+    // v6.2: forest only -> desert sand / dirt-track sets are never seen: not downloaded, tiny stand-ins
+    const PHOTO = photo ? ['grass', 'forest', 'gravel', 'rock', 'bark'] : [];
     const photos = photo ? this.fetchPhotos(PHOTO, photo) : null;
     const list = [
-      ['asphalt', S, 6], ['dirt', S, 4], ['gravel', S >> 1, 5], ['grass', S, 0], ['forest', S, 0], ['rock', S, 4],
-      ['sand', S >> 1, 0], ['snow', S >> 1, 0], ['bark', S >> 1, 3], ['birch', S >> 1, 2], ['leaves', S, -1],
+      ['asphalt', S, 6], ['dirt', 8, 4], ['gravel', S >> 1, 5], ['grass', S, 0], ['forest', S, 0], ['rock', S, 4],
+      ['sand', 8, 0], ['snow', S >> 1, 0], ['bark', S >> 1, 3], ['birch', S >> 1, 2], ['leaves', S, -1],
     ];
     let k = 0;
     const loaded = photos ? await photos : {};

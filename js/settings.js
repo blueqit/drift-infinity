@@ -84,14 +84,20 @@ export const DEFAULT_KEYS = {
 };
 
 if (device.cls !== 'desktop') {
-  PRESETS.medium.resScale = 0.9;
-  PRESETS.low.dprCap = 1.75; PRESETS.low.resScale = 0.86;
+  // v6.2 (owner: "too heavy to run"): phones render far fewer pixels. Effective pixel
+  // ratio = dprCap x resScale: Battery 0.85, Low 1.1, Medium 1.3 (was 1.06 / 1.5 / 1.58).
+  // The HUD is HTML, so it stays sharp; the 3D view is what gets cheaper.
+  PRESETS.battery.dprCap = 1.0; PRESETS.battery.resScale = 0.85;
+  PRESETS.medium.dprCap = 1.45; PRESETS.medium.resScale = 0.9;
+  PRESETS.low.dprCap = 1.25; PRESETS.low.resScale = 0.88;
+  // the cabin rear-view mirror is a second render of the whole scene: off on phone Low/Battery
+  PRESETS.low.mirrors = false; PRESETS.low.mirrorRate = 0;
   // paid for by cutting what is hard to see on a phone screen: a little draw distance,
   // tree density and rear-mirror rate on Low
   Object.assign(PRESETS.low, { drawDist: 470, treeDist: 330, treeDensity: 0.44, mirrorRate: 5, particles: 48 });
 }
 
-export const SETTINGS_VERSION = 7;
+export const SETTINGS_VERSION = 8;
 
 export function defaultSettings() {
   const preset = defaultPreset();
@@ -178,6 +184,11 @@ export function loadSettings() {
         if (!['dawn', 'day', 'sunset', 'night'].includes(s.timeOfDay)) s.timeOfDay = 'day';
         delete s.cycleMinutes;
         s.v = 7; saveSettings(s);
+      }
+      // v8 (game v6.2): lighter phone presets -> re-apply the chosen named preset once
+      if (s.v < 8) {
+        if (PRESETS[s.preset]) s.gfx = { ...PRESETS[s.preset] };
+        s.v = 8; saveSettings(s);
       }
       if (!['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(s.weather)) s.weather = 'clear';
       if (!['dawn', 'day', 'sunset', 'night'].includes(s.timeOfDay)) s.timeOfDay = 'day';
