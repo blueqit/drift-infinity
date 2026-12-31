@@ -131,8 +131,10 @@ export class UI {
     const ps = perfSummary(g.vehicle.p);
     $('ghCarSub').textContent = t(g.tune.drivetrain || info.drive);
     const PL = PART_LABELS[lang];
-    $('ghStats').innerHTML = [[PL.power, `${num(Math.round(ps.hp))} ${PL.hp}`], [PL.torque, `${num(Math.round(ps.torque))} ${t('nm')}`], [PL.weight, `${num(Math.round(ps.mass))} ${t('kg')}`]]
-      .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
+    // v6.2: each stat with a slim bar (scaled to the range of the whole garage; lighter = fuller weight bar)
+    const bar = (x) => Math.max(0.08, Math.min(1, x)).toFixed(3);
+    $('ghStats').innerHTML = [[PL.power, `${num(Math.round(ps.hp))} ${PL.hp}`, bar(ps.hp / 650)], [PL.torque, `${num(Math.round(ps.torque))} ${t('nm')}`, bar(ps.torque / 900)], [PL.weight, `${num(Math.round(ps.mass))} ${t('kg')}`, bar(1 - (ps.mass - 900) / 3000)]]
+      .map(([k, v, f]) => `<div><small>${k}</small><b>${v}</b><i style="--f:${f}"></i></div>`).join('');
     $('ghDots').innerHTML = VEHICLE_IDS.map((v) => `<i class="${v === id ? 'on' : ''}"></i>`).join('');
     this.refreshBest();
     if (this.custCat) this.buildCustom();
