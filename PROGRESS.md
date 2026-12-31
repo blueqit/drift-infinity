@@ -211,3 +211,10 @@
 - PERF (owner: "too heavy to run"): phone presets render fewer pixels (eff. pixel ratio Battery 0.85, Low 1.1, Medium 1.3; was 1.06/1.5/1.58); phone Low cabin mirror off; settings v8 re-applies the named preset once. Desert sand/dirt texture sets removed (8 px stand-ins, files deleted, precache 92 -> 80 files, ~0.45 MB less); road shader skips the dirt albedo+normal fetch when there is no dirt.
   perf5 iPhone (fullMs, swiftshader): Low chase 866 -> 515, cockpit 1243 -> 706; Medium chase 2895 -> 2302, cockpit 3500 -> 2931. Phone Low dsf3 shot checked: sharp enough, HUD crisp.
 - UI refresh v6.2 (css/style.css end block "v6.2 UI refresh"): frosted surfaces, 14 px radii, white-pill active state for tabs / chips / categories, new primary button (gradient + highlight) with play icon on START, garage car card (name + drivetrain chip + 3 stats with slim bars), smaller frosted arrows lower (63%), customize as rounded bottom sheet with grab handle, settings tabs as a segmented control, custom range sliders (neutral track, no RTL fill bug). Shots fa+en checked (home, custom, sheet, settings, pause). devices 35/35 desktop + all, garage_parts PASS.
+
+## v6.3 — five new cars (2026-12-31)
+- New ids appended to VEHICLE_IDS: coupe (drift coupe, RWD turbo I6), sedan (sports sedan, RWD twin-turbo I6), hatch (hot hatch, FWD turbo I4), pickup (4x4 V8 crew-cab with open bed), gt (front-engine V12 grand tourer).
+- Builders in js/render/vehicles2.js; each has its own physics base + tune, engine options (parts.js ENGINES + labels fa/en), engine bay, audio profile, VEHICLE_INFO name, INTERIOR spec and dial theme (jdm, exec, hatch, utility, luxury).
+- vehicleCore.loftCabin: window edges snapped to section lines (fixes saw-tooth windscreen top edge seen from the seat, all cars).
+- Traffic list unchanged (phone memory).
+- vehicles.test EXPECT ranges added; ALL VEHICLES PASS.

@@ -338,6 +338,11 @@ export class AudioSys {
       rally: { cyl: 4, lp: 1.0, burble: 0.9 },
       muscle: { cyl: 8, lp: 0.7, burble: 2.0 },
       suv: { cyl: 6, lp: 0.8, burble: 1.0, pops: false },
+      coupe: { cyl: 6, lp: 1.0, burble: 1.0 },
+      sedan: { cyl: 6, lp: 0.95, burble: 1.0 },
+      hatch: { cyl: 4, lp: 1.05, burble: 1.0 },
+      pickup: { cyl: 8, lp: 0.7, burble: 1.9 },
+      gt: { cyl: 12, lp: 1.2, burble: 0.7 },
     }[id] || { cyl: 6, lp: 1, burble: 1 };
   }
   // truck air brakes releasing (a short filtered hiss)

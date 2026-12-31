@@ -27,6 +27,11 @@ const EXPECT = {
   rally: { t100: [3.5, 8.5], top: [180, 240], brake: 55 },
   muscle: { t100: [4.0, 8.5], top: [220, 300], brake: 55 },
   suv: { t100: [5.0, 11], top: [180, 245], brake: 58 },
+  coupe: { t100: [4.0, 8.0], top: [210, 290], brake: 55 },
+  sedan: { t100: [3.8, 7.5], top: [230, 310], brake: 52 },
+  hatch: { t100: [5.0, 9.0], top: [200, 260], brake: 55 },
+  pickup: { t100: [5.5, 11], top: [170, 230], brake: 60 },
+  gt: { t100: [3.5, 7.0], top: [260, 330], brake: 50 },
 };
 function dirtBrake(id) {
   const v = new Vehicle(new FlatWorld(1, SURF.DIRT), defaultTune(id)); v.reset(0, 0, 0, 0);

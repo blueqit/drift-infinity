@@ -16,6 +16,11 @@ export const BAY = {
   rally: { z0: 0.95, z1: 1.86, hw: 0.57, yCut: 0.16, depth: 0.46, hinge: 'rear', open: 1.05, shell: 'lower' },
   muscle: { z0: 0.67, z1: 2.12, hw: 0.61, yCut: 0.1, depth: 0.44, hinge: 'rear', open: 0.95, shell: 'lower' },
   suv: { z0: 0.99, z1: 2.12, hw: 0.69, yCut: 0.22, depth: 0.5, hinge: 'rear', open: 1.0, shell: 'lower' },
+  sedan: { z0: 0.84, z1: 2.2, hw: 0.6, yCut: 0.12, depth: 0.45, hinge: 'rear', open: 1.0, shell: 'lower' },
+  hatch: { z0: 1.02, z1: 1.95, hw: 0.58, yCut: 0.16, depth: 0.44, hinge: 'rear', open: 1.0, shell: 'lower' },
+  pickup: { z0: 1.26, z1: 2.42, hw: 0.74, yCut: 0.3, depth: 0.55, hinge: 'rear', open: 1.0, shell: 'lower' },
+  gt: { z0: 0.5, z1: 2.15, hw: 0.6, yCut: 0.02, depth: 0.4, hinge: 'rear', open: 1.0, shell: 'lower' },
+  coupe: { z0: 0.74, z1: 1.9, hw: 0.56, yCut: 0.06, depth: 0.4, hinge: 'rear', open: 1.0, shell: 'lower' },
   truck: null,
 };
 
@@ -63,6 +68,11 @@ function engineKind(id, eng) {
     rally: { stock: ['i', 4, 'black'], i5: ['i', 5, 'red'], v6: ['v', 6, 'black'] },
     muscle: { stock: ['v', 8, 'blue'], bigv8: ['v', 8, 'chrome'], i6: ['i', 6, 'black'] },
     suv: { stock: ['v', 6, 'black'], v8: ['v', 8, 'black'], diesel: ['i', 6, 'alu'] },
+    sedan: { stock: ['i', 6, 'black'], v8: ['v', 8, 'carbon'], i4: ['i', 4, 'black'] },
+    hatch: { stock: ['i', 4, 'black'], i5: ['i', 5, 'red'], i3: ['i', 3, 'black'] },
+    pickup: { stock: ['v', 8, 'black'], v6t: ['v', 6, 'black'], diesel: ['i', 6, 'alu'] },
+    gt: { stock: ['v', 12, 'red'], v8: ['v', 8, 'carbon'], v6t: ['v', 6, 'black'] },
+    coupe: { stock: ['i', 6, 'red'], i4: ['i', 4, 'black'], v8: ['v', 8, 'alu'], rotary: ['i', 2, 'alu'] },
   };
   return (T[id] && T[id][eng]) || ['i', 4, 'black'];
 }
