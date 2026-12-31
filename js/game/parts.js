@@ -4,23 +4,28 @@
 // The geometry for each option lives in js/render/partsGeo.js.
 
 // slot -> options per vehicle (first = stock). Only sensible combinations.
-const ALL = (o) => ({ supercar: o, rally: o, muscle: o, suv: o });
+const ALL = (o) => ({ supercar: o, rally: o, muscle: o, suv: o, coupe: o, sedan: o, hatch: o, pickup: o, gt: o });
 export const PART_SLOTS = {
   engine: {
     supercar: ['stock', 'v8', 'v12', 'flat6'],
     rally: ['stock', 'i5', 'v6'],
     muscle: ['stock', 'bigv8', 'i6'],
     suv: ['stock', 'v8', 'diesel'],
+    coupe: ['stock', 'i4', 'v8', 'rotary'],
+    sedan: ['stock', 'v8', 'i4'],
+    hatch: ['stock', 'i5', 'i3'],
+    pickup: ['stock', 'v6t', 'diesel'],
+    gt: ['stock', 'v8', 'v6t'],
     truck: ['stock', 'v8d'],
   },
-  turbo: { supercar: ['stock', 'none', 'big'], rally: ['stock', 'none', 'big'], muscle: ['stock', 'turbo', 'big'], suv: ['stock', 'none', 'big'], truck: ['stock', 'big'] },
+  turbo: { supercar: ['stock', 'none', 'big'], rally: ['stock', 'none', 'big'], muscle: ['stock', 'turbo', 'big'], suv: ['stock', 'none', 'big'], coupe: ['stock', 'none', 'big'], sedan: ['stock', 'none', 'big'], hatch: ['stock', 'none', 'big'], pickup: ['stock', 'turbo', 'big'], gt: ['stock', 'turbo', 'big'], truck: ['stock', 'big'] },
   spoiler: { ...ALL(['stock', 'none', 'lip', 'wing', 'gt']), truck: ['stock', 'none'] },
   hood: { ...ALL(['stock', 'vent', 'scoop']) },
   carbon: { ...ALL(['none', 'hood', 'full']) },
   body: { ...ALL(['stock', 'wide']) },
-  front: { supercar: ['stock', 'splitter', 'race'], rally: ['stock', 'splitter', 'race'], muscle: ['stock', 'splitter', 'race'], suv: ['stock', 'bull'], truck: ['stock', 'bull'] },
+  front: { supercar: ['stock', 'splitter', 'race'], rally: ['stock', 'splitter', 'race'], muscle: ['stock', 'splitter', 'race'], suv: ['stock', 'bull'], coupe: ['stock', 'splitter', 'race'], sedan: ['stock', 'splitter', 'race'], hatch: ['stock', 'splitter', 'race'], pickup: ['stock', 'bull'], gt: ['stock', 'splitter', 'race'], truck: ['stock', 'bull'] },
   rear: { ...ALL(['stock', 'diffuser']) },
-  roof: { supercar: ['stock', 'scoop'], rally: ['stock', 'none', 'rack'], muscle: ['stock', 'scoop', 'rack'], suv: ['stock', 'rack', 'lightbar'], truck: ['stock', 'lightbar'] },
+  roof: { supercar: ['stock', 'scoop'], rally: ['stock', 'none', 'rack'], muscle: ['stock', 'scoop', 'rack'], suv: ['stock', 'rack', 'lightbar'], coupe: ['stock', 'scoop'], sedan: ['stock', 'rack'], hatch: ['stock', 'scoop', 'rack'], pickup: ['stock', 'rack', 'lightbar'], gt: ['stock', 'scoop'], truck: ['stock', 'lightbar'] },
   rim: { ...ALL(['stock', 'five', 'mesh', 'split', 'dish', 'steel']), truck: ['stock', 'alloy'] },
   rimSize: { ...ALL(['stock', 'p1', 'p2', 'm1']) },
   tyre: { ...ALL(['stock', 'wide', 'extra']), truck: ['stock'] },
@@ -66,7 +71,7 @@ export function partsOf(tune) {
 export const PART_LABELS = {
   en: {
     engine: 'Engine', turbo: 'Turbo', spoiler: 'Spoiler', hood: 'Bonnet', carbon: 'Carbon fibre', body: 'Body / fenders', front: 'Front bumper', rear: 'Rear bumper', roof: 'Roof', rim: 'Rims', rimSize: 'Rim size', tyre: 'Tyres', finish: 'Paint finish',
-    stock: 'Stock', none: 'None', v8: 'V8', v12: 'V12', flat6: 'Flat-6', i5: 'Inline-5', v6: 'V6', bigv8: 'Big-block V8', i6: 'Inline-6', diesel: 'Diesel I6', v8d: 'Diesel V8',
+    stock: 'Stock', none: 'None', v8: 'V8', v12: 'V12', flat6: 'Flat-6', i5: 'Inline-5', v6: 'V6', bigv8: 'Big-block V8', i6: 'Inline-6', i4: 'Inline-4', i3: 'Inline-3', v6t: 'Twin-turbo V6', rotary: 'Twin rotor', diesel: 'Diesel I6', v8d: 'Diesel V8',
     turboOpt: 'Turbo', big: 'Big turbo', lip: 'Ducktail lip', wing: 'Wing', gt: 'GT wing', vent: 'Vented', scoop: 'Scoop', hoodC: 'Bonnet', full: 'Bonnet + roof + aero',
     wide: 'Wide body', splitter: 'Splitter', race: 'Race (splitter + canards)', bull: 'Bull bar', diffuser: 'Diffuser', rack: 'Roof rack', lightbar: 'Light bar',
     five: '5-spoke', mesh: 'Mesh', split: 'Split-spoke', dish: 'Deep dish', steel: 'Steel', alloy: 'Alloy', p1: '+1 inch', p2: '+2 inch', m1: '−1 inch', extra: 'Extra wide', wideT: 'Wide',
@@ -80,7 +85,7 @@ export const PART_LABELS = {
   },
   fa: {
     engine: 'موتور', turbo: 'توربو', spoiler: 'اسپویلر', hood: 'کاپوت', carbon: 'فیبر کربن', body: 'بدنه / گلگیر', front: 'سپر جلو', rear: 'سپر عقب', roof: 'سقف', rim: 'رینگ', rimSize: 'اندازهٔ رینگ', tyre: 'لاستیک', finish: 'پوشش رنگ',
-    stock: 'کارخانه', none: 'هیچ', v8: 'V8', v12: 'V12', flat6: 'تخت ۶', i5: '۵ سیلندر خطی', v6: 'V6', bigv8: 'V8 بزرگ', i6: '۶ سیلندر خطی', diesel: 'دیزل ۶ سیلندر', v8d: 'دیزل V8',
+    stock: 'کارخانه', none: 'هیچ', v8: 'V8', v12: 'V12', flat6: 'تخت ۶', i5: '۵ سیلندر خطی', v6: 'V6', bigv8: 'V8 بزرگ', i6: '۶ سیلندر خطی', i4: '۴ سیلندر خطی', i3: '۳ سیلندر خطی', v6t: 'V6 دوتوربو', rotary: 'روتاری دوروتور', diesel: 'دیزل ۶ سیلندر', v8d: 'دیزل V8',
     turboOpt: 'توربو', big: 'توربوی بزرگ', lip: 'لبهٔ اردکی', wing: 'بال', gt: 'بال GT', vent: 'دریچه‌دار', scoop: 'هواگیر', hoodC: 'کاپوت', full: 'کاپوت + سقف + آیرودینامیک',
     wide: 'بدنهٔ پهن', splitter: 'اسپلیتر', race: 'مسابقه‌ای (اسپلیتر + کانارد)', bull: 'گاوگیر', diffuser: 'دیفیوزر', rack: 'باربند', lightbar: 'نوار چراغ',
     five: '۵ پره', mesh: 'توری', split: 'پره دوشاخه', dish: 'گود', steel: 'فولادی', alloy: 'آلومینیومی', p1: '+۱ اینچ', p2: '+۲ اینچ', m1: '−۱ اینچ', extra: 'خیلی پهن', wideT: 'پهن',
@@ -108,6 +113,11 @@ export const ENGINES = {
   rally: { stock: { lo: 1, hi: 1, red: 0, kg: 0, cyl: 4, lp: 1.0, burble: 0.9 }, i5: { lo: 1.1, hi: 1.04, red: -200, kg: 18, cyl: 5, lp: 0.95, burble: 1.3 }, v6: { lo: 1.12, hi: 1.14, red: -300, kg: 40, cyl: 6, lp: 0.9, burble: 1.1 } },
   muscle: { stock: { lo: 1, hi: 1, red: 0, kg: 0, cyl: 8, lp: 0.7, burble: 2.0 }, bigv8: { lo: 1.18, hi: 1.08, red: -300, kg: 45, cyl: 8, lp: 0.6, burble: 2.6 }, i6: { lo: 0.88, hi: 0.94, red: 500, kg: -40, cyl: 6, lp: 0.95, burble: 1.0 } },
   suv: { stock: { lo: 1, hi: 1, red: 0, kg: 0, cyl: 6, lp: 0.8, burble: 1.0 }, v8: { lo: 1.14, hi: 1.12, red: 0, kg: 45, cyl: 8, lp: 0.7, burble: 1.8 }, diesel: { lo: 1.28, hi: 0.82, red: -1300, kg: 60, cyl: 6, lp: 0.5, burble: 1.4, pops: false } },
+  coupe: { stock: { lo: 1, hi: 1, red: 0, kg: 0, cyl: 6, lp: 1.0, burble: 1.0 }, i4: { lo: 0.9, hi: 1.02, red: 300, kg: -25, cyl: 4, lp: 1.1, burble: 1.2 }, v8: { lo: 1.2, hi: 1.06, red: -600, kg: 40, cyl: 8, lp: 0.75, burble: 2.0 }, rotary: { lo: 0.8, hi: 1.12, red: 1300, kg: -35, cyl: 3, lp: 1.3, burble: 1.6 } },
+  sedan: { stock: { lo: 1, hi: 1, red: 0, kg: 0, cyl: 6, lp: 0.95, burble: 1.0 }, v8: { lo: 1.1, hi: 1.12, red: 300, kg: 45, cyl: 8, lp: 0.75, burble: 1.8 }, i4: { lo: 0.78, hi: 0.8, red: 0, kg: -40, cyl: 4, lp: 1.05, burble: 0.9 } },
+  hatch: { stock: { lo: 1, hi: 1, red: 0, kg: 0, cyl: 4, lp: 1.05, burble: 1.0 }, i5: { lo: 1.1, hi: 1.08, red: -100, kg: 22, cyl: 5, lp: 0.95, burble: 1.4 }, i3: { lo: 0.86, hi: 0.84, red: 300, kg: -20, cyl: 3, lp: 1.1, burble: 1.2 } },
+  pickup: { stock: { lo: 1, hi: 1, red: 0, kg: 0, cyl: 8, lp: 0.7, burble: 1.9 }, v6t: { lo: 1.02, hi: 0.92, red: 0, kg: -40, cyl: 6, lp: 0.85, burble: 1.0 }, diesel: { lo: 1.3, hi: 0.8, red: -1400, kg: 110, cyl: 6, lp: 0.5, burble: 1.4, pops: false } },
+  gt: { stock: { lo: 1, hi: 1, red: 0, kg: 0, cyl: 12, lp: 1.2, burble: 0.7 }, v8: { lo: 1.1, hi: 0.92, red: -900, kg: -35, cyl: 8, lp: 0.85, burble: 1.7 }, v6t: { lo: 1.05, hi: 0.86, red: -1000, kg: -50, cyl: 6, lp: 0.95, burble: 1.0 } },
   truck: { stock: { lo: 1, hi: 1, red: 0, kg: 0, cyl: 6, lp: 0.45, burble: 1.6, pops: false }, v8d: { lo: 1.15, hi: 1.12, red: 100, kg: 220, cyl: 8, lp: 0.5, burble: 2.0, pops: false } },
 };
 // turbo: torque scale at full boost (m) and the share of torque that needs boost (g)

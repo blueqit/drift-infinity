@@ -377,7 +377,11 @@ export function loftCabin(C) {
   g.computeVertexNormals();
   // glass is classified in loft parameters (ring position t, section z), so
   // every window edge runs along mesh lines: straight, no stair-steps
-  const Gs = C.g;
+  // v6.3: window edges across the loft (screen top, rear glass, side ends) are
+  // snapped to a section line: an edge between two sections splits each quad
+  // into one glass and one body triangle, a saw-tooth edge seen from the seat
+  const dz = (C.zf - C.zr) / NZ, snap = (z) => C.zr + Math.round((z - C.zr) / dz) * dz;
+  const Gs = { ...C.g, wsZ: snap(C.g.wsZ), rearZ: snap(C.g.rearZ), rearBot: snap(C.g.rearBot), sideZ: C.g.sideZ.map(snap) };
   const glass = (cz, t0, t1) => {
     const half = Gs.band / 2;
     const roofSide = t0 >= Gs.tCorner + half; // on the roof / screen face

@@ -19,6 +19,7 @@ import { partsOf } from '../game/parts.js';
 import { buildParts, buildExhaust, wheelSpec } from './partsGeo.js';
 import { EngineBay } from './engineBay.js';
 import { INTERIOR } from './cockpit.js';
+import { buildCoupe, buildSedan, buildHatch, buildPickup, buildGt } from './vehicles2.js';
 
 export const VEHICLE_INFO = {
   supercar: { kind: { fa: 'سوپراسپرت', en: 'Supercar' }, drive: 'RWD' },
@@ -26,6 +27,11 @@ export const VEHICLE_INFO = {
   rally: { kind: { fa: 'رالی', en: 'Rally' }, drive: 'AWD' },
   muscle: { kind: { fa: 'ماسل', en: 'Muscle' }, drive: 'RWD' },
   suv: { kind: { fa: 'شاسی‌بلند', en: 'SUV' }, drive: 'AWD' },
+  coupe: { kind: { fa: 'کوپه دریفت', en: 'Drift coupe' }, drive: 'RWD' },
+  sedan: { kind: { fa: 'سدان اسپرت', en: 'Sports sedan' }, drive: 'RWD' },
+  hatch: { kind: { fa: 'هاچ‌بک اسپرت', en: 'Hot hatch' }, drive: 'FWD' },
+  pickup: { kind: { fa: 'وانت پیکاپ', en: 'Pickup' }, drive: 'AWD' },
+  gt: { kind: { fa: 'گرند تورر', en: 'Grand tourer' }, drive: 'RWD' },
 };
 
 // static wheel centre heights (body space) from springs and weight split
@@ -611,7 +617,7 @@ function buildTruck(ctx) {
   ctx.cab = { cabF, cabR, cabB, cabT, cabW };
 }
 
-const BUILDERS = { supercar: buildSupercar, truck: buildTruck, rally: buildRally, muscle: buildMuscle, suv: buildSuv };
+const BUILDERS = { supercar: buildSupercar, truck: buildTruck, rally: buildRally, muscle: buildMuscle, suv: buildSuv, coupe: buildCoupe, sedan: buildSedan, hatch: buildHatch, pickup: buildPickup, gt: buildGt };
 
 // v6 emblem (original design: a chrome ring around a blue chevron "drift" mark)
 let EMBLEM = null;

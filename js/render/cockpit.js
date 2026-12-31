@@ -43,6 +43,41 @@ export const INTERIOR = {
     wheel: { pos: [0.4, 0.4, 0.08], tilt: -0.38, R: 0.19, style: 'suv' }, seat: { x: 0.4, y: 0.1, z: -0.48, style: 'comfort' },
     console: { w: 0.32, h: 0.34, z0: 0.35, z1: -0.7, y: 0.12 }, shifter: 'selector', door: 0.84,
   },
+  // v6.3 drift coupe: low seat, deep bucket, small 3-spoke wheel, centre tacho, H-pattern + tall hydro handbrake
+  coupe: {
+    eye: [0.36, 0.42, -0.5], hood: [0, 0.36, 0.85], speedMax: [300, 180], theme: 'jdm', trim: 0xd8202a,
+    dash: { z: 0.26, top: 0.27, low: -0.04, width: 1.46, depth: 0.5 }, cluster: { style: 'single', pos: [0.36, 0.2, 0.245], tilt: -0.3, hood: true },
+    wheel: { pos: [0.36, 0.1, -0.04], tilt: -0.36, R: 0.165, style: 'rally' }, seat: { x: 0.36, y: -0.18, z: -0.6, style: 'bucket' },
+    console: { w: 0.24, h: 0.26, z0: 0.2, z1: -0.7, y: -0.1 }, shifter: 'hpattern', door: 0.7,
+  },
+  // v6.3 sports sedan: executive cabin, wide digital binnacle, thick sport wheel, selector
+  sedan: {
+    eye: [0.38, 0.56, -0.38], hood: [0, 0.46, 1.0], speedMax: [300, 180], theme: 'exec', trim: 0x9fb4d6,
+    dash: { z: 0.36, top: 0.38, low: 0.02, width: 1.6, depth: 0.55 }, cluster: { style: 'digital', pos: [0.38, 0.33, 0.35], tilt: -0.25, hood: true },
+    wheel: { pos: [0.38, 0.22, 0.06], tilt: -0.38, R: 0.18, style: 'd' }, seat: { x: 0.38, y: -0.08, z: -0.5, style: 'sport' },
+    console: { w: 0.3, h: 0.3, z0: 0.32, z1: -0.7, y: 0.0 }, shifter: 'selector', door: 0.78,
+  },
+  // v6.3 hot hatch: upright seat, twin dials in a cowl, red stitching, short H-pattern
+  hatch: {
+    eye: [0.36, 0.62, -0.25], hood: [0, 0.55, 1.05], speedMax: [260, 160], theme: 'hatch', trim: 0xd8202a,
+    dash: { z: 0.5, top: 0.44, low: 0.08, width: 1.5, depth: 0.55 }, cluster: { style: 'twin', pos: [0.36, 0.38, 0.475], tilt: -0.3, hood: true },
+    wheel: { pos: [0.36, 0.28, 0.17], tilt: -0.36, R: 0.17, style: 'd' }, seat: { x: 0.36, y: 0.02, z: -0.42, style: 'bucket' },
+    console: { w: 0.24, h: 0.28, z0: 0.45, z1: -0.55, y: 0.06 }, shifter: 'hpattern', door: 0.72,
+  },
+  // v6.3 pickup: high seat, big chunky wheel, wide dash with a classic-digital mix, column-style selector
+  pickup: {
+    eye: [0.44, 0.92, -0.2], hood: [0, 0.82, 1.3], speedMax: [220, 140], theme: 'utility', trim: 0xf5a623,
+    dash: { z: 0.66, top: 0.62, low: 0.2, width: 1.78, depth: 0.6 }, cluster: { style: 'classic', pos: [0.44, 0.56, 0.63], tilt: -0.2, hood: true },
+    wheel: { pos: [0.44, 0.48, 0.3], tilt: -0.42, R: 0.2, style: 'suv' }, seat: { x: 0.44, y: 0.22, z: -0.42, style: 'comfort' },
+    console: { w: 0.36, h: 0.36, z0: 0.6, z1: -0.7, y: 0.2 }, shifter: 'selector', door: 0.92,
+  },
+  // v6.3 grand tourer: low wrap-around cabin, twin dials with ivory faces, leather and paddles
+  gt: {
+    eye: [0.36, 0.36, -0.78], hood: [0, 0.3, 0.5], speedMax: [340, 200], theme: 'luxury', trim: 0xc9a24a,
+    dash: { z: -0.04, top: 0.22, low: -0.08, width: 1.5, depth: 0.5 }, cluster: { style: 'twin', pos: [0.36, 0.15, -0.065], tilt: -0.3, hood: true },
+    wheel: { pos: [0.36, 0.05, -0.28], tilt: -0.38, R: 0.17, style: 'd' }, seat: { x: 0.36, y: -0.22, z: -0.88, style: 'sport' },
+    console: { w: 0.26, h: 0.3, z0: -0.1, z1: -1.05, y: -0.12 }, shifter: 'paddle', door: 0.7,
+  },
   truck: {
     eye: [0.58, 1.22, 2.2], hood: [0, 1.95, 3.25], speedMax: [140, 90], theme: 'truck', trim: 0xffa31a,
     dash: { z: 2.74, top: 0.84, low: 0.3, width: 2.3, depth: 0.32 }, cluster: { style: 'truck', pos: [0.58, 0.94, 2.74], tilt: -0.62, hood: true },
@@ -57,6 +92,11 @@ const THEMES = {
   race: { face0: '#f4f4f2', face1: '#d9dadb', tick: '#111', num: '#111', red: '#d8202a', accent: 'rgba(255,176,32,0.9)', label: '#333', bezel: false, needle: 0xd8202a },
   classic: { face0: '#efe6cf', face1: '#d8ccaa', tick: '#1a1a1a', num: '#1a1a1a', red: '#b3121f', accent: 'rgba(120,90,40,0.5)', label: '#4a3a20', bezel: true, needle: 0xc0291c, serif: true },
   digital: { face0: '#071318', face1: '#020608', tick: '#7fe9df', num: '#d9fffb', red: '#ff5a5f', accent: 'rgba(46,196,182,0.8)', label: '#5fb8af', bezel: false, needle: 0x2ef2dd },
+  jdm: { face0: '#0d0f12', face1: '#030405', tick: '#f3f3f3', num: '#ffffff', red: '#e3182b', accent: 'rgba(216,32,42,0.75)', label: '#c9cdd3', bezel: true, needle: 0xff2a1f },
+  exec: { face0: '#0a0d14', face1: '#020306', tick: '#dfe7f5', num: '#eef3fb', red: '#ff4b55', accent: 'rgba(120,160,230,0.7)', label: '#8d9bb4', bezel: false, needle: 0xff6a3a },
+  hatch: { face0: '#111317', face1: '#040506', tick: '#f2f2f2', num: '#ffffff', red: '#ff2a35', accent: 'rgba(255,42,53,0.7)', label: '#b4b9c1', bezel: true, needle: 0xff2a35 },
+  utility: { face0: '#14161a', face1: '#07080a', tick: '#f2f2f2', num: '#f2f2f2', red: '#e3182b', accent: 'rgba(245,166,35,0.75)', label: '#b9bec6', bezel: true, needle: 0xf5a623 },
+  luxury: { face0: '#efe9dc', face1: '#d6cdb8', tick: '#1b1b1b', num: '#1b1b1b', red: '#b3121f', accent: 'rgba(201,162,74,0.7)', label: '#5a4a30', bezel: true, needle: 0xc0291c },
   truck: { face0: '#101214', face1: '#050607', tick: '#f2f2f2', num: '#f2f2f2', red: '#e3182b', accent: 'rgba(255,163,26,0.7)', label: '#a9b0b8', bezel: true, needle: 0xffa31a },
 };
 function drawDial(ctx, size, o) {
