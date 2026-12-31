@@ -208,3 +208,5 @@
 - TODO later (size): desert/lake/mountain code paths + sand textures are now dead weight; strip them in the optimisation chunk.
 - owner bug: garage car skipped to the next one while orbiting (fast drag = swipe gesture). FIX: swipe-to-change removed; cars change with the arrows only (hint text updated fa+en). tests/garage_still checks a quick swipe keeps the car + arrows change it: PASS.
 - owner ask: throttle/brake touch SLIDERS removed (html, css, setting, controls.pedals deleted on load); classic pedals only. features ALL PASS (new check: no sliders).
+- PERF (owner: "too heavy to run"): phone presets render fewer pixels (eff. pixel ratio Battery 0.85, Low 1.1, Medium 1.3; was 1.06/1.5/1.58); phone Low cabin mirror off; settings v8 re-applies the named preset once. Desert sand/dirt texture sets removed (8 px stand-ins, files deleted, precache 92 -> 80 files, ~0.45 MB less); road shader skips the dirt albedo+normal fetch when there is no dirt.
+  perf5 iPhone (fullMs, swiftshader): Low chase 866 -> 515, cockpit 1243 -> 706; Medium chase 2895 -> 2302, cockpit 3500 -> 2931. Phone Low dsf3 shot checked: sharp enough, HUD crisp.
